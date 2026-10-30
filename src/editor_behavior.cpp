@@ -199,6 +199,9 @@ void EditorFrame::OnEditorModified(wxStyledTextEvent& event) {
                 wxSTC_PERFORMED_REDO)) {
         UpdateLineNumberWidth();
     }
+    if (type & (wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT)) {
+        highlighter_->InvalidateFrom(event.GetPosition());
+    }
     if (type & (wxSTC_PERFORMED_UNDO | wxSTC_PERFORMED_REDO)) {
         previousEditWasWhitespace_ = false;
     } else if ((type & wxSTC_PERFORMED_USER) &&

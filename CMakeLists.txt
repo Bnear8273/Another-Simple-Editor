@@ -1,11 +1,23 @@
 cmake_minimum_required(VERSION 3.16)
-project(AnotherSimpleEditor LANGUAGES CXX)
+project(AnotherSimpleEditor LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 include(CTest)
 
 set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+
+set(BUILD_SHARED_LIBS OFF)
+set(BUILD_TEST OFF)
+set(INSTALL_DOCUMENTATION OFF)
+add_subdirectory(vendor/oniguruma EXCLUDE_FROM_ALL)
+set_property(GLOBAL PROPERTY JOB_POOLS textmate_compile=2)
+file(GLOB TEXTMATE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/textmate/src/*.cpp")
+list(FILTER TEXTMATE_SOURCES EXCLUDE REGEX "/(c_api|session|syntax_highlighter)\\.cpp$")
+add_library(textmate STATIC ${TEXTMATE_SOURCES})
+set_property(TARGET textmate PROPERTY JOB_POOL_COMPILE textmate_compile)
+target_include_directories(textmate PUBLIC vendor/textmate/src PRIVATE vendor/rapidjson/include)
+target_link_libraries(textmate PUBLIC onig)
 
 find_package(wxWidgets REQUIRED COMPONENTS core base stc)
 include(${wxWidgets_USE_FILE})
@@ -16,8 +28,13 @@ add_executable(another-simple-editor
     src/editor_behavior.cpp
     src/editor_file.cpp
     src/editor_find.cpp
-    src/editor_settings.cpp)
-target_link_libraries(another-simple-editor PRIVATE ${wxWidgets_LIBRARIES})
+    src/editor_settings.cpp
+    src/textmate_highlighter.cpp)
+target_link_libraries(another-simple-editor PRIVATE ${wxWidgets_LIBRARIES} textmate)
+file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
+install(DIRECTORY assets DESTINATION "${CMAKE_INSTALL_DATADIR}/another-simple-editor")
+install(FILES vendor/textmate/LICENSE vendor/oniguruma/COPYING vendor/rapidjson/LICENSE
+        DESTINATION "${CMAKE_INSTALL_DATADIR}/doc/another-simple-editor/licenses")
 
 if(UNIX AND NOT APPLE AND "${wxWidgets_DEFINITIONS}" MATCHES "__WXGTK__")
     find_package(PkgConfig REQUIRED)

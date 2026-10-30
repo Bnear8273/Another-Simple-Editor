@@ -43,6 +43,7 @@ void EditorFrame::OnOpen(wxCommandEvent&) {
     }
 
     filePath_ = selectedPath;
+    UpdateSyntaxLanguage(filePath_);
     editor_->EmptyUndoBuffer();
     editor_->SetSavePoint();
     editor_->SetInsertionPoint(0);
@@ -91,6 +92,7 @@ bool EditorFrame::WriteFile(const wxString& path) {
     }
 
     filePath_ = path;
+    UpdateSyntaxLanguage(filePath_);
     editor_->SetSavePoint();
     UpdateTitle();
     SetStatusText(wxString::Format(_("Saved %s"), filePath_), 0);

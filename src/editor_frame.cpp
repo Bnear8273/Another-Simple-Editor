@@ -44,6 +44,7 @@ EditorFrame::EditorFrame()
     SetMenuBar(menuBar);
 
     editor_ = new wxStyledTextCtrl(this, wxID_ANY);
+    highlighter_ = std::make_unique<TextMateHighlighter>(editor_);
     editor_->SetTabWidth(4);
     editor_->SetIndent(4);
     editor_->SetUseTabs(false);
@@ -78,6 +79,9 @@ EditorFrame::EditorFrame()
          editor_->GetId());
     Bind(wxEVT_STC_MODIFIED, &EditorFrame::OnEditorModified, this,
          editor_->GetId());
+    Bind(wxEVT_STC_STYLENEEDED, [this](wxStyledTextEvent& event) {
+        highlighter_->StyleNeeded(event);
+    }, editor_->GetId());
     Bind(wxEVT_STC_UPDATEUI, [this](wxStyledTextEvent& event) {
         UpdateCursorPosition();
         event.Skip();
@@ -104,6 +108,16 @@ void EditorFrame::OnSavePointChanged(wxStyledTextEvent&) {
         // Read the final state after the notification has completed.
         CallAfter(&EditorFrame::UpdateTitle);
     }
+}
+
+void EditorFrame::UpdateSyntaxLanguage(const wxString&) {
+    ApplySyntaxHighlighting();
+}
+
+void EditorFrame::ApplySyntaxHighlighting() {
+    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    const bool dark = background.Red() + background.Green() + background.Blue() < 384;
+    highlighter_->SetLanguage(filePath_, dark);
 }
 
 void EditorFrame::UpdateLineNumberWidth() {

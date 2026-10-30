@@ -44,6 +44,7 @@ void EditorFrame::ApplySystemAppearance() {
     editor_->StyleSetBackground(wxSTC_STYLE_DEFAULT, background);
     editor_->StyleSetForeground(wxSTC_STYLE_DEFAULT, foreground);
     editor_->StyleClearAll();
+    ApplySyntaxHighlighting();
     editor_->StyleSetForeground(wxSTC_STYLE_LINENUMBER, foreground);
     editor_->StyleSetBackground(wxSTC_STYLE_LINENUMBER, gutter);
     editor_->SetBackgroundColour(background);

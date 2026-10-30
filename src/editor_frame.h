@@ -3,6 +3,8 @@
 #include <wx/wx.h>
 #include <wx/fdrepdlg.h>
 #include <wx/stc/stc.h>
+#include <memory>
+#include "textmate_highlighter.h"
 
 class EditorFrame final : public wxFrame {
 public:
@@ -10,6 +12,7 @@ public:
 
 private:
     wxStyledTextCtrl* editor_ = nullptr;
+    std::unique_ptr<TextMateHighlighter> highlighter_;
     wxFont editorFont_;
     wxArrayString fontFamilies_;
     wxArrayString pixelFontFamilies_;
@@ -23,6 +26,8 @@ private:
     wxFindReplaceDialog* findDialog_ = nullptr;
 
     void ApplySystemAppearance();
+    void UpdateSyntaxLanguage(const wxString& path);
+    void ApplySyntaxHighlighting();
     void LoadEditorSettings();
     void SaveEditorSettings();
     int EffectiveFontSize() const;
