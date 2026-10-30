@@ -50,7 +50,6 @@ void EditorFrame::OnOpen(wxCommandEvent&) {
     editor_->SetInsertionPoint(0);
     UpdateLineNumberWidth();
     UpdateTitle();
-    SetStatusText(wxString::Format(_("Loaded %s"), filePath_), 0);
 }
 
 void EditorFrame::OnSave(wxCommandEvent&) { SaveCurrentFile(); }
@@ -96,6 +95,5 @@ bool EditorFrame::WriteFile(const wxString& path) {
     UpdateSyntaxLanguage(filePath_);
     editor_->SetSavePoint();
     UpdateTitle();
-    SetStatusText(wxString::Format(_("Saved %s"), filePath_), 0);
     return true;
 }

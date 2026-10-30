@@ -86,18 +86,21 @@ EditorFrame::EditorFrame()
     auto* statusBar = CreateStatusBar(3);
     const int statusWidths[] = {-1, FromDIP(112), FromDIP(170)};
     SetStatusWidths(3, statusWidths);
-    SetStatusText(_("Ready"), 0);
+    documentStatusLabel_ = new wxStaticText(statusBar, wxID_ANY, wxEmptyString,
+        wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
     wxArrayString languageLabels;
     for (const auto& option : LanguageOptions()) languageLabels.Add(option.label);
     languageChoice_ = new wxChoice(statusBar, wxID_ANY, wxDefaultPosition,
                                    wxDefaultSize, languageLabels);
     UpdateLanguageChoice();
-    statusBar->SetMinHeight(languageChoice_->GetBestSize().GetHeight() + FromDIP(2));
+    statusBar->SetMinHeight(languageChoice_->GetBestSize().GetHeight());
     statusBar->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
         event.Skip();
         CallAfter(&EditorFrame::UpdateLanguageChoicePosition);
+        CallAfter(&EditorFrame::UpdateDocumentStatusPosition);
     });
     CallAfter(&EditorFrame::UpdateLanguageChoicePosition);
+    CallAfter(&EditorFrame::UpdateDocumentStatusPosition);
     UpdateCursorPosition();
 
     Bind(wxEVT_MENU, &EditorFrame::OnOpen, this, ID_OPEN);
@@ -216,11 +219,23 @@ void EditorFrame::UpdateLanguageChoice() {
 void EditorFrame::UpdateLanguageChoicePosition() {
     wxRect field;
     if (GetStatusBar() && languageChoice_ && GetStatusBar()->GetFieldRect(1, field)) {
-        field.Deflate(FromDIP(2), FromDIP(1));
+        field.Deflate(FromDIP(2), 0);
         const int height = std::min(languageChoice_->GetBestSize().GetHeight(), field.height);
         field.y += (field.height - height) / 2;
         field.height = height;
         languageChoice_->SetSize(field);
+    }
+}
+
+void EditorFrame::UpdateDocumentStatusPosition() {
+    wxRect field;
+    if (GetStatusBar() && documentStatusLabel_ && GetStatusBar()->GetFieldRect(0, field)) {
+        field.Deflate(FromDIP(4), 0);
+        wxRect labelRect = field;
+        const int height = std::min(documentStatusLabel_->GetBestSize().GetHeight(), field.height);
+        labelRect.y += (field.height - height) / 2;
+        labelRect.height = height;
+        documentStatusLabel_->SetSize(labelRect);
     }
 }
 
@@ -247,7 +262,13 @@ void EditorFrame::UpdateTitle() {
     const wxString name = filePath_.empty()
                               ? _("Untitled")
                               : wxFileName(filePath_).GetFullName();
-    SetTitle((editor_->GetModify() ? wxS("*") : wxString()) + name);
+    const bool unsaved = editor_->GetModify();
+    SetTitle((unsaved ? wxS("*") : wxString()) + name);
+    documentStatusLabel_->SetLabel((unsaved ? wxS("*") : wxString()) + name);
+    wxFont statusFont = GetStatusBar()->GetFont();
+    if (unsaved) statusFont.MakeItalic();
+    documentStatusLabel_->SetFont(statusFont);
+    UpdateDocumentStatusPosition();
 }
 
 void EditorFrame::OnClose(wxCloseEvent& event) {

@@ -409,5 +409,4 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     pixelFontRendering_ = pixelFontFamilies_.Index(fontFamilies_[0], false) != wxNOT_FOUND;
     ApplySystemAppearance();
     SaveEditorSettings();
-    SetStatusText(_("Editor settings updated"), 0);
 }

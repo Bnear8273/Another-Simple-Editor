@@ -54,10 +54,8 @@ void EditorFrame::FindText(bool forward, int flags) {
     }
 
     if (match == wxSTC_INVALID_POSITION) {
-        SetStatusText(_("Text not found"), 0);
         return;
     }
     editor_->SetSelection(editor_->GetTargetStart(), editor_->GetTargetEnd());
     editor_->SetFocus();
-    SetStatusText(wxString::Format(_("Found: %s"), needle), 0);
 }

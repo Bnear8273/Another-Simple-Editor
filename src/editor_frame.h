@@ -27,6 +27,7 @@ private:
     int wheelZoomRemainder_ = 0;
     wxFindReplaceData findData_;
     wxFindReplaceDialog* findDialog_ = nullptr;
+    wxStaticText* documentStatusLabel_ = nullptr;
     wxChoice* languageChoice_ = nullptr;
     SyntaxLanguage syntaxLanguage_ = SyntaxLanguage::PlainText;
     bool manualLanguageSelection_ = false;
@@ -71,6 +72,7 @@ private:
     void SetSyntaxLanguage(SyntaxLanguage language, bool manual);
     void UpdateLanguageChoice();
     void UpdateLanguageChoicePosition();
+    void UpdateDocumentStatusPosition();
     void OnFindDialogSearch(wxFindDialogEvent& event);
     void OnFindDialogClose(wxFindDialogEvent& event);
     void FindText(bool forward, int flags = -1);
