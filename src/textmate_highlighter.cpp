@@ -96,7 +96,7 @@ TextMateHighlighter::TextMateHighlighter(wxStyledTextCtrl* editor)
     : impl_(std::make_unique<Impl>(editor)) {}
 TextMateHighlighter::~TextMateHighlighter() = default;
 
-bool TextMateHighlighter::SetLanguage(const wxString& path, bool dark) {
+bool TextMateHighlighter::SetLanguage(const wxString& path, const wxString& themeFile, bool dark) {
     impl_->Reset();
     const wxString ext = wxFileName(path).GetExt().Lower();
     if (!IsC(ext) && !IsCpp(ext)) {
@@ -107,8 +107,7 @@ bool TextMateHighlighter::SetLanguage(const wxString& path, bool dark) {
 
     try {
         const wxString root = AssetRoot();
-        const wxString themePath = root + (dark ? wxS("/themes/2026-dark-combined.json")
-                                                : wxS("/themes/light_modern-combined.json"));
+        const wxString themePath = root + wxS("/themes/") + themeFile;
         const wxString themeText = ReadUtf8File(themePath);
         impl_->theme.reset(tml::parseRawTheme(themeText.ToStdString(wxConvUTF8)));
         if (!impl_->theme) throw std::runtime_error("Cannot load TextMate theme");

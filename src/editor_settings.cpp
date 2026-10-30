@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "editor_theme.h"
 
 #include <wx/settings.h>
 #include <wx/config.h>
@@ -6,6 +7,7 @@
 #include <wx/fontenum.h>
 #include <wx/fontdlg.h>
 #include <wx/listbox.h>
+#include <wx/choice.h>
 #include <wx/spinctrl.h>
 #include <functional>
 #include <memory>
@@ -20,7 +22,8 @@
 #endif
 
 void EditorFrame::ApplySystemAppearance() {
-    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    const wxColour systemBackground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    const wxColour background = systemBackground;
     const wxColour foreground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
     constexpr double gutterTint = 0.16;
     const wxColour gutter(
@@ -80,6 +83,11 @@ void EditorFrame::LoadEditorSettings() {
     config.Read(wxS("/Editor/LineSpacing"), &lineSpacing, 0L);
     config.Read(wxS("/Editor/PixelFontRendering"), &pixelFontRendering,
                 false);
+    config.Read(wxS("/Editor/Theme"), &themeId_, wxS("system"));
+    if (themeId_ == wxS("modern-light")) themeId_ = wxS("2026-light");
+    bool knownTheme = false;
+    for (const auto& theme : AvailableEditorThemes()) knownTheme |= theme.id == themeId_;
+    if (!knownTheme) themeId_ = wxS("system");
 
     if (!fontInfo.empty()) {
         wxFont configuredFont;
@@ -131,6 +139,7 @@ void EditorFrame::SaveEditorSettings() {
     config.Write(wxS("/Editor/FontSize"), EffectiveFontSize());
     config.Write(wxS("/Editor/LineSpacing"), extraLineSpacing_);
     config.Write(wxS("/Editor/PixelFontRendering"), pixelFontRendering_);
+    config.Write(wxS("/Editor/Theme"), themeId_);
     config.Flush();
 }
 
@@ -186,6 +195,19 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
 
     auto* grid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
     grid->AddGrowableCol(1, 1);
+    grid->Add(new wxStaticText(&dialog, wxID_ANY, _("Color theme")),
+              0, wxALIGN_CENTER_VERTICAL);
+    wxArrayString themeLabels;
+    int selectedTheme = 0;
+    const auto& themes = AvailableEditorThemes();
+    for (size_t i = 0; i < themes.size(); ++i) {
+        themeLabels.Add(themes[i].label);
+        if (themes[i].id == themeId_) selectedTheme = static_cast<int>(i);
+    }
+    auto* themeChoice = new wxChoice(&dialog, wxID_ANY, wxDefaultPosition,
+                                     wxDefaultSize, themeLabels);
+    themeChoice->SetSelection(selectedTheme);
+    grid->Add(themeChoice, 0, wxEXPAND);
     grid->Add(new wxStaticText(&dialog, wxID_ANY, _("Font size")),
               0, wxALIGN_CENTER_VERTICAL);
     auto* size = new wxSpinCtrl(&dialog, wxID_ANY, wxEmptyString, wxDefaultPosition,
@@ -344,6 +366,8 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
 #endif
         return;
     }
+    if (themeChoice->GetSelection() != wxNOT_FOUND)
+        themeId_ = themes[static_cast<size_t>(themeChoice->GetSelection())].id;
     fontFamilies_.Clear();
     for (unsigned int i = 0; i < list->GetCount(); ++i) fontFamilies_.Add(list->GetString(i));
     if (!fontFamilies_.empty()) editorFont_.SetFaceName(fontFamilies_[0]);

@@ -29,6 +29,7 @@ add_executable(another-simple-editor
     src/editor_file.cpp
     src/editor_find.cpp
     src/editor_settings.cpp
+    src/editor_theme.cpp
     src/textmate_highlighter.cpp)
 target_link_libraries(another-simple-editor PRIVATE ${wxWidgets_LIBRARIES} textmate)
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")

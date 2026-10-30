@@ -13,7 +13,7 @@ public:
     explicit TextMateHighlighter(wxStyledTextCtrl* editor);
     ~TextMateHighlighter();
 
-    bool SetLanguage(const wxString& path, bool dark);
+    bool SetLanguage(const wxString& path, const wxString& themeFile, bool dark);
     void InvalidateFrom(int position);
     void StyleNeeded(wxStyledTextEvent& event);
 

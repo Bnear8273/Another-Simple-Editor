@@ -16,6 +16,7 @@ private:
     wxFont editorFont_;
     wxArrayString fontFamilies_;
     wxArrayString pixelFontFamilies_;
+    wxString themeId_ = wxS("system");
     int extraLineSpacing_ = 0;
     bool pixelFontRendering_ = false;
     wxString filePath_;

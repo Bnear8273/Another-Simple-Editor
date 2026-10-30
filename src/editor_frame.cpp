@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "editor_theme.h"
 
 #include <wx/filename.h>
 #include <wx/settings.h>
@@ -116,8 +117,9 @@ void EditorFrame::UpdateSyntaxLanguage(const wxString&) {
 
 void EditorFrame::ApplySyntaxHighlighting() {
     const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const bool dark = background.Red() + background.Green() + background.Blue() < 384;
-    highlighter_->SetLanguage(filePath_, dark);
+    const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
+    const auto& theme = ResolveEditorTheme(themeId_, systemDark);
+    highlighter_->SetLanguage(filePath_, theme.textMateFile, theme.dark);
 }
 
 void EditorFrame::UpdateLineNumberWidth() {
