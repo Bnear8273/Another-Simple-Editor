@@ -61,9 +61,6 @@ msgstr "VS Code 2026 浅色"
 msgid "Plain Text"
 msgstr "纯文本"
 
-msgid "C/C++"
-msgstr "C/C++"
-
 msgid "Font"
 msgstr "字体"
 

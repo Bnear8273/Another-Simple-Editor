@@ -39,7 +39,6 @@ wxString AssetRoot() {
     return candidates[0];
 }
 
-bool IsC(const wxString& ext) { return ext == wxS("c"); }
 }
 
 namespace {
@@ -237,11 +236,11 @@ TextMateHighlighter::TextMateHighlighter(wxStyledTextCtrl* editor)
     : impl_(std::make_unique<Impl>(editor)) {}
 TextMateHighlighter::~TextMateHighlighter() = default;
 
-bool TextMateHighlighter::SetLanguage(const wxString& path, bool cFamily,
+bool TextMateHighlighter::SetLanguage(SyntaxLanguage language,
                                       const wxString& themeFile, bool dark) {
     impl_->ResetDocument();
     impl_->editor->ClearDocumentStyle();
-    if (!cFamily) {
+    if (language == SyntaxLanguage::PlainText) {
         impl_->editor->SetLexer(wxSTC_LEX_NULL);
         // The null lexer may use style 0 for newly inserted text.
         impl_->editor->StyleSetForeground(0, impl_->editor->StyleGetForeground(wxSTC_STYLE_DEFAULT));
@@ -261,8 +260,7 @@ bool TextMateHighlighter::SetLanguage(const wxString& path, bool cFamily,
     }
     if (prepared) {
         impl_->prepared = std::move(prepared);
-        const wxString ext = wxFileName(path).GetExt().Lower();
-        impl_->grammar = impl_->prepared->grammars[IsC(ext) ? "source.c" : "source.cpp"];
+        impl_->grammar = impl_->prepared->grammars[language == SyntaxLanguage::C ? "source.c" : "source.cpp"];
         impl_->colors = impl_->prepared->colors;
         impl_->editor->SetLexer(wxSTC_LEX_CONTAINER);
         impl_->editor->Colourise(0, -1);
@@ -273,13 +271,24 @@ bool TextMateHighlighter::SetLanguage(const wxString& path, bool cFamily,
         // Keep basic C/C++ highlighting available if the grammar assets are
         // missing or unreadable.
         impl_->editor->SetLexer(wxSTC_LEX_CPP);
-        impl_->editor->SetKeyWords(0, wxS(
-            "alignas alignof asm auto bool break case catch char class const "
-            "constexpr continue default delete do double else enum explicit extern "
-            "false float for friend if inline int long namespace new noexcept "
-            "nullptr operator private protected public return short signed sizeof "
-            "static struct switch template this throw true try typedef typename "
-            "union unsigned using virtual void volatile while"));
+        const wxString keywords = language == SyntaxLanguage::C ? wxS(
+            "alignas alignof auto bool break case char const constexpr continue "
+            "default do double else enum extern false float for goto if inline int "
+            "long nullptr register restrict return short signed sizeof static "
+            "static_assert struct switch thread_local true typedef typeof typeof_unqual "
+            "union unsigned void volatile while _Alignas _Alignof _Atomic _BitInt "
+            "_Bool _Complex _Generic _Imaginary _Noreturn _Static_assert _Thread_local") : wxS(
+            "alignas alignof and and_eq asm auto bitand bitor bool break case catch "
+            "char char8_t char16_t char32_t class compl concept const consteval "
+            "constexpr constinit const_cast continue co_await co_return co_yield "
+            "decltype default delete do double dynamic_cast else enum explicit export "
+            "extern false float for friend goto if inline int long mutable namespace "
+            "new noexcept not not_eq nullptr operator or or_eq private protected public "
+            "register reinterpret_cast requires return short signed sizeof static "
+            "static_assert static_cast struct switch template this thread_local throw "
+            "true try typedef typeid typename union unsigned using virtual void volatile "
+            "wchar_t while xor xor_eq");
+        impl_->editor->SetKeyWords(0, keywords);
         impl_->editor->StyleSetForeground(wxSTC_C_WORD,
             dark ? wxColour(255, 123, 114) : wxColour(175, 45, 40));
         impl_->editor->StyleSetForeground(wxSTC_C_COMMENT,

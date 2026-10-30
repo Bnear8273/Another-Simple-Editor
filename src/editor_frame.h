@@ -28,8 +28,7 @@ private:
     wxFindReplaceData findData_;
     wxFindReplaceDialog* findDialog_ = nullptr;
     wxChoice* languageChoice_ = nullptr;
-    wxString syntaxLanguageId_ = wxS("plain-text");
-    bool cFamilyHighlighting_ = false;
+    SyntaxLanguage syntaxLanguage_ = SyntaxLanguage::PlainText;
     bool manualLanguageSelection_ = false;
 
     void ApplySystemAppearance();
@@ -69,7 +68,7 @@ private:
     void OnFind(wxCommandEvent& event);
     void OnEditorSettings(wxCommandEvent& event);
     void OnLanguageChoice(wxCommandEvent& event);
-    void SetSyntaxLanguage(const wxString& id, bool manual);
+    void SetSyntaxLanguage(SyntaxLanguage language, bool manual);
     void UpdateLanguageChoice();
     void UpdateLanguageChoicePosition();
     void OnFindDialogSearch(wxFindDialogEvent& event);

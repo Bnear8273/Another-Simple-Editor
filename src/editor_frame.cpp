@@ -16,31 +16,29 @@ constexpr int ID_FIND_NEXT = wxID_HIGHEST + 7;
 constexpr int ID_FIND_PREVIOUS = wxID_HIGHEST + 8;
 constexpr int ID_EDITOR_SETTINGS = wxID_HIGHEST + 9;
 struct LanguageOption {
-    wxString id;
+    SyntaxLanguage id;
     wxString label;
     std::vector<wxString> extensions;
-    bool cFamily;
 };
 
 const std::vector<LanguageOption>& LanguageOptions() {
     static const std::vector<LanguageOption> options = {
-        {wxS("plain-text"), _("Plain Text"), {}, false},
-        {wxS("cpp"), _("C/C++"),
-         {wxS("c"), wxS("h"), wxS("cc"), wxS("hh"), wxS("cpp"),
-          wxS("hpp"), wxS("cxx"), wxS("hxx"), wxS("c++"), wxS("h++")},
-         true}
+        {SyntaxLanguage::PlainText, _("Plain Text"), {}},
+        {SyntaxLanguage::C, wxS("C"), {wxS("c")}},
+        {SyntaxLanguage::Cpp, wxS("C++"),
+         {wxS("h"), wxS("cc"), wxS("hh"), wxS("cpp"), wxS("hpp"),
+          wxS("cxx"), wxS("hxx"), wxS("c++"), wxS("h++")}}
     };
     return options;
 }
 
-bool IsCppSourceFile(const wxString& path) {
+SyntaxLanguage DetectSyntaxLanguage(const wxString& path) {
     const wxString ext = wxFileName(path).GetExt().Lower();
     for (const auto& option : LanguageOptions()) {
-        if (option.cFamily &&
-            std::find(option.extensions.begin(), option.extensions.end(), ext) != option.extensions.end())
-            return true;
+        if (std::find(option.extensions.begin(), option.extensions.end(), ext) != option.extensions.end())
+            return option.id;
     }
-    return false;
+    return SyntaxLanguage::PlainText;
 }
 }
 
@@ -156,9 +154,9 @@ void EditorFrame::OnSavePointChanged(wxStyledTextEvent&) {
     }
 }
 
-void EditorFrame::UpdateSyntaxLanguage(const wxString&) {
+void EditorFrame::UpdateSyntaxLanguage(const wxString& path) {
     if (!manualLanguageSelection_) {
-        SetSyntaxLanguage(IsCppSourceFile(filePath_) ? wxS("cpp") : wxS("plain-text"), false);
+        SetSyntaxLanguage(DetectSyntaxLanguage(path), false);
     }
     ApplySyntaxHighlighting();
 }
@@ -167,15 +165,14 @@ void EditorFrame::ApplySyntaxHighlighting() {
     const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
     const auto& theme = ResolveEditorTheme(themeId_, systemDark);
-    if (cFamilyHighlighting_ && !TextMateHighlighter::IsThemeReady(theme.textMateFile) &&
+    if (syntaxLanguage_ != SyntaxLanguage::PlainText && !TextMateHighlighter::IsThemeReady(theme.textMateFile) &&
         !TextMateHighlighter::IsThemeFailed(theme.textMateFile)) {
         TextMateHighlighter::Preload(theme.textMateFile);
         if (!syntaxWarmupTimer_.IsRunning()) syntaxWarmupTimer_.Start(30);
         return;
     }
     syntaxWarmupTimer_.Stop();
-    highlighter_->SetLanguage(filePath_, cFamilyHighlighting_,
-                              theme.textMateFile, theme.dark);
+    highlighter_->SetLanguage(syntaxLanguage_, theme.textMateFile, theme.dark);
 }
 
 void EditorFrame::OnSyntaxWarmupTimer(wxTimerEvent&) {
@@ -196,11 +193,10 @@ void EditorFrame::OnLanguageChoice(wxCommandEvent&) {
     ApplySyntaxHighlighting();
 }
 
-void EditorFrame::SetSyntaxLanguage(const wxString& id, bool manual) {
+void EditorFrame::SetSyntaxLanguage(SyntaxLanguage language, bool manual) {
     for (const auto& option : LanguageOptions()) {
-        if (option.id == id) {
-            syntaxLanguageId_ = option.id;
-            cFamilyHighlighting_ = option.cFamily;
+        if (option.id == language) {
+            syntaxLanguage_ = option.id;
             if (manual) manualLanguageSelection_ = true;
             UpdateLanguageChoice();
             return;
@@ -210,7 +206,7 @@ void EditorFrame::SetSyntaxLanguage(const wxString& id, bool manual) {
 
 void EditorFrame::UpdateLanguageChoice() {
     for (size_t i = 0; i < LanguageOptions().size(); ++i) {
-        if (LanguageOptions()[i].id == syntaxLanguageId_) {
+        if (LanguageOptions()[i].id == syntaxLanguage_) {
             languageChoice_->SetSelection(static_cast<int>(i));
             return;
         }

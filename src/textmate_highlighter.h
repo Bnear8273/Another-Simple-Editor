@@ -7,6 +7,8 @@
 class wxStyledTextCtrl;
 class wxStyledTextEvent;
 
+enum class SyntaxLanguage { PlainText, C, Cpp };
+
 // Owns the TextMate syntax layer. A future semantic layer can consume the same
 // document independently and combine its token ranges with these styles.
 class TextMateHighlighter {
@@ -17,8 +19,7 @@ public:
     static void Preload(const wxString& themeFile);
     static bool IsThemeReady(const wxString& themeFile);
     static bool IsThemeFailed(const wxString& themeFile);
-    bool SetLanguage(const wxString& path, bool cFamily,
-                     const wxString& themeFile, bool dark);
+    bool SetLanguage(SyntaxLanguage language, const wxString& themeFile, bool dark);
     void InvalidateFrom(int position);
     void StyleNeeded(wxStyledTextEvent& event);
 
