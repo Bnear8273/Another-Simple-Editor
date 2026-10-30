@@ -11,8 +11,8 @@ namespace tml {
 // Static member initialization
 StateStackImpl* StateStackImpl::NULL_STATE = nullptr;
 
-// Active-arena state (see StackNodeArena in grammar.h). Single-threaded by design.
-static StackNodeArena* g_activeArena = nullptr;
+// Each tokenizing thread owns its active arena.
+static thread_local StackNodeArena* g_activeArena = nullptr;
 
 StackNodeArena* tmlGetActiveArena() { return g_activeArena; }
 void tmlSetActiveArena(StackNodeArena* arena) { g_activeArena = arena; }

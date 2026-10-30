@@ -247,7 +247,8 @@ public:
 
 // Active-arena hooks. When set, StateStackImpl / AttributedScopeStack constructors register
 // themselves with the arena. nullptr (the default) means "record nothing" — identical to the
-// historical behavior. Not thread-safe; intended for single-threaded WASM use.
+// historical behavior. The active arena is local to each thread; callers must
+// still avoid sharing an arena between concurrent tokenization operations.
 StackNodeArena* tmlGetActiveArena();
 void tmlSetActiveArena(StackNodeArena* arena);
 

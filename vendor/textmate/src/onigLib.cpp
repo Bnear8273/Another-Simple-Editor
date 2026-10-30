@@ -1,8 +1,14 @@
 #include "onigLib.h"
 #include <cstring>
 #include <iostream>
+#include <mutex>
 
 namespace tml {
+
+namespace {
+std::mutex onigLifecycleMutex;
+unsigned onigInstanceCount = 0;
+}
 
 // OnigString implementation
 
@@ -190,13 +196,13 @@ void OnigScanner::dispose() {
 // DefaultOnigLib implementation
 
 DefaultOnigLib::DefaultOnigLib() {
-    // Initialize Oniguruma
-    onig_init();
+    std::lock_guard<std::mutex> lock(onigLifecycleMutex);
+    if (onigInstanceCount++ == 0) onig_init();
 }
 
 DefaultOnigLib::~DefaultOnigLib() {
-    // End Oniguruma
-    onig_end();
+    std::lock_guard<std::mutex> lock(onigLifecycleMutex);
+    if (--onigInstanceCount == 0) onig_end();
 }
 
 OnigScanner* DefaultOnigLib::createOnigScanner(const std::vector<std::string>& sources) {

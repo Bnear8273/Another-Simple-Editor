@@ -82,6 +82,23 @@ std::shared_ptr<PreparedTheme> FindPrepared(const wxString& themeFile) {
     return found == cache.ready.end() ? nullptr : found->second;
 }
 
+void WarmGrammar(tml::Grammar* grammar, const std::vector<std::string>& lines) {
+    tml::StackNodeArena arena;
+    struct ArenaScope {
+        tml::StackNodeArena& arena;
+        tml::StackNodeArena* previous;
+        ~ArenaScope() {
+            tml::tmlSetActiveArena(previous);
+            arena.clear();
+        }
+    } scope{arena, tml::tmlGetActiveArena()};
+    tml::tmlSetActiveArena(&arena);
+    tml::StateStack* state = nullptr;
+    for (const auto& line : lines) {
+        state = grammar->tokenizeLine2(line, state).ruleStack;
+    }
+}
+
 std::shared_ptr<PreparedTheme> BuildPrepared(const wxString& themeFile) {
     const wxString root = AssetRoot();
     auto prepared = std::make_shared<PreparedTheme>();
@@ -114,6 +131,25 @@ std::shared_ptr<PreparedTheme> BuildPrepared(const wxString& themeFile) {
     prepared->grammars["source.cpp"] = prepared->registry->loadGrammar("source.cpp");
     if (!prepared->grammars["source.c"] || !prepared->grammars["source.cpp"])
         throw std::runtime_error("Cannot load TextMate grammar");
+    // Loading a grammar does not compile its rules until the first tokenization.
+    // Do that work before publishing the cache to the UI thread.
+    WarmGrammar(prepared->grammars["source.c"], {
+        "#include <stdio.h>",
+        "int main(void) {",
+        "    int value = 42; // sample",
+        "    printf(\"value: %d\\n\", value);",
+        "    return 0;",
+        "}"
+    });
+    WarmGrammar(prepared->grammars["source.cpp"], {
+        "#include <iostream>",
+        "int main() {",
+        "    int a, b; // sample",
+        "    std::cin >> a >> b;",
+        "    std::cout << a + b << std::endl;",
+        "    return 0;",
+        "}"
+    });
     prepared->colors = prepared->registry->getColorMap();
     return prepared;
 }
