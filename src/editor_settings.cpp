@@ -8,7 +8,10 @@
 #include <wx/fontdlg.h>
 #include <wx/listbox.h>
 #include <wx/choice.h>
+#include <wx/display.h>
+#include <wx/scrolwin.h>
 #include <wx/spinctrl.h>
+#include <wx/statline.h>
 #include <functional>
 #include <memory>
 #ifdef __WXMSW__
@@ -169,34 +172,23 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     wxDialog dialog(this, wxID_ANY, _("Editor Settings"), wxDefaultPosition,
                     wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
     auto* outer = new wxBoxSizer(wxVERTICAL);
-#ifdef __WXGTK__
-    const wxString fontLabel = _("Fonts (drag to reorder)");
-#else
-    const wxString fontLabel = _("Font");
-#endif
-    outer->Add(new wxStaticText(&dialog, wxID_ANY, fontLabel),
-               0, wxLEFT | wxRIGHT | wxTOP, FromDIP(12));
-    auto* list = new wxListBox(&dialog, wxID_ANY, wxDefaultPosition,
-                               FromDIP(wxSize(320, 110)), fontFamilies_, wxLB_SINGLE);
-    outer->Add(list, 1, wxALL | wxEXPAND, FromDIP(12));
-    auto* actions = new wxBoxSizer(wxHORIZONTAL);
-    auto* add = new wxButton(&dialog, wxID_ADD, _("Add..."));
-    auto* remove = new wxButton(&dialog, wxID_REMOVE, _("Remove"));
-    actions->Add(add, 0, wxRIGHT, FromDIP(8));
-    actions->Add(remove);
-    outer->Add(actions, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    auto* scroll = new wxScrolledWindow(&dialog, wxID_ANY, wxDefaultPosition,
+                                         wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL);
+    scroll->SetScrollRate(0, FromDIP(12));
+    auto* content = new wxBoxSizer(wxVERTICAL);
+    auto addHeading = [scroll, content, this](const wxString& text) {
+        auto* heading = new wxStaticText(scroll, wxID_ANY, text);
+        wxFont font = heading->GetFont();
+        font.MakeBold();
+        heading->SetFont(font);
+        content->Add(heading, 0, wxBOTTOM, FromDIP(8));
+    };
 
-#ifndef __WXGTK__
-    add->SetLabel(_("Change..."));
-    outer->Add(new wxStaticText(&dialog, wxID_ANY,
-        _("Ordered font fallback is currently available on GTK only.")),
-        0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
-#endif
-
-    auto* grid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
-    grid->AddGrowableCol(1, 1);
-    grid->Add(new wxStaticText(&dialog, wxID_ANY, _("Color theme")),
-              0, wxALIGN_CENTER_VERTICAL);
+    addHeading(_("Appearance"));
+    auto* appearanceGrid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
+    appearanceGrid->AddGrowableCol(1, 1);
+    appearanceGrid->Add(new wxStaticText(scroll, wxID_ANY, _("Color theme")),
+                        0, wxALIGN_CENTER_VERTICAL);
     wxArrayString themeLabels;
     int selectedTheme = 0;
     const auto& themes = AvailableEditorThemes();
@@ -204,32 +196,60 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
         themeLabels.Add(themes[i].label);
         if (themes[i].id == themeId_) selectedTheme = static_cast<int>(i);
     }
-    auto* themeChoice = new wxChoice(&dialog, wxID_ANY, wxDefaultPosition,
+    auto* themeChoice = new wxChoice(scroll, wxID_ANY, wxDefaultPosition,
                                      wxDefaultSize, themeLabels);
     themeChoice->SetSelection(selectedTheme);
-    grid->Add(themeChoice, 0, wxEXPAND);
-    grid->Add(new wxStaticText(&dialog, wxID_ANY, _("Font size")),
+    appearanceGrid->Add(themeChoice, 0, wxEXPAND);
+    content->Add(appearanceGrid, 0, wxEXPAND | wxBOTTOM, FromDIP(18));
+
+#ifdef __WXGTK__
+    const wxString fontLabel = _("Fonts (drag to reorder)");
+#else
+    const wxString fontLabel = _("Font");
+#endif
+    addHeading(fontLabel);
+    auto* list = new wxListBox(scroll, wxID_ANY, wxDefaultPosition,
+                               FromDIP(wxSize(320, 110)), fontFamilies_, wxLB_SINGLE);
+    content->Add(list, 0, wxEXPAND | wxBOTTOM, FromDIP(8));
+    auto* actions = new wxBoxSizer(wxHORIZONTAL);
+    auto* add = new wxButton(scroll, wxID_ANY, _("Add..."));
+    auto* remove = new wxButton(scroll, wxID_ANY, _("Remove"));
+    actions->Add(add, 0, wxRIGHT, FromDIP(8));
+    actions->Add(remove);
+    content->Add(actions, 0, wxBOTTOM, FromDIP(12));
+
+#ifndef __WXGTK__
+    add->SetLabel(_("Change..."));
+    content->Add(new wxStaticText(scroll, wxID_ANY,
+        _("Ordered font fallback is currently available on GTK only.")),
+        0, wxBOTTOM, FromDIP(12));
+#endif
+
+    auto* grid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
+    grid->AddGrowableCol(1, 1);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Font size")),
               0, wxALIGN_CENTER_VERTICAL);
-    auto* size = new wxSpinCtrl(&dialog, wxID_ANY, wxEmptyString, wxDefaultPosition,
+    auto* size = new wxSpinCtrl(scroll, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                 wxDefaultSize, wxSP_ARROW_KEYS, 6, 72, EffectiveFontSize());
     grid->Add(size, 0, wxEXPAND);
-    grid->Add(new wxStaticText(&dialog, wxID_ANY, _("Line spacing (extra pixels)")),
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Line spacing (extra pixels)")),
               0, wxALIGN_CENTER_VERTICAL);
-    auto* spacing = new wxSpinCtrl(&dialog, wxID_ANY, wxEmptyString, wxDefaultPosition,
+    auto* spacing = new wxSpinCtrl(scroll, wxID_ANY, wxEmptyString, wxDefaultPosition,
                                    wxDefaultSize, wxSP_ARROW_KEYS, 0, 30, extraLineSpacing_);
     grid->Add(spacing, 0, wxEXPAND);
-    outer->Add(grid, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, FromDIP(12));
+    content->Add(grid, 0, wxBOTTOM | wxEXPAND, FromDIP(12));
 
     auto disabledFamilies = std::make_shared<wxArrayString>(pixelFontFamilies_);
     auto* pixelFontRendering = new wxCheckBox(
-        &dialog, wxID_ANY, _("Disable anti-aliasing for selected font"));
+        scroll, wxID_ANY, _("Disable anti-aliasing for selected font"));
     pixelFontRendering->SetValue(pixelFontRendering_);
 #if !defined(__WXGTK__) && !defined(__WXMSW__)
     pixelFontRendering->Disable();
 #endif
-    outer->Add(pixelFontRendering, 0, wxLEFT | wxRIGHT | wxBOTTOM, FromDIP(12));
+    content->Add(pixelFontRendering, 0, wxBOTTOM, FromDIP(18));
 
-    auto* preview = new wxStyledTextCtrl(&dialog, wxID_ANY, wxDefaultPosition,
+    addHeading(_("Preview"));
+    auto* preview = new wxStyledTextCtrl(scroll, wxID_ANY, wxDefaultPosition,
                                          FromDIP(wxSize(320, 150)), wxBORDER_SIMPLE);
     preview->SetText(_("Aa Bb 0123 中文"));
     for (int i = 0; i < preview->GetMarginCount(); ++i) preview->SetMarginWidth(i, 0);
@@ -351,11 +371,22 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
         updatePreview();
     });
     updateSelection();
-    outer->Add(preview, 0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, FromDIP(12));
+    content->Add(preview, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
+    scroll->SetSizer(content);
+    outer->Add(scroll, 1, wxALL | wxEXPAND, FromDIP(12));
+    outer->Add(new wxStaticLine(&dialog), 0, wxLEFT | wxRIGHT | wxEXPAND, FromDIP(12));
     outer->Add(dialog.CreateStdDialogButtonSizer(wxOK | wxCANCEL),
-               0, wxLEFT | wxRIGHT | wxBOTTOM | wxEXPAND, FromDIP(12));
-    dialog.SetSizerAndFit(outer);
-    dialog.SetMinSize(wxSize(FromDIP(390), -1));
+               0, wxALL | wxEXPAND, FromDIP(12));
+    dialog.SetSizer(outer);
+    dialog.SetMinSize(FromDIP(wxSize(390, 350)));
+    wxSize initialSize = FromDIP(wxSize(500, 700));
+    const int displayIndex = wxDisplay::GetFromWindow(this);
+    if (displayIndex != wxNOT_FOUND) {
+        const wxSize available = wxDisplay(displayIndex).GetClientArea().GetSize();
+        initialSize.x = wxMin(initialSize.x, available.x);
+        initialSize.y = wxMin(initialSize.y, available.y);
+    }
+    dialog.SetSize(initialSize);
     dialog.CentreOnParent();
     if (dialog.ShowModal() != wxID_OK) {
 #ifdef __WXGTK__

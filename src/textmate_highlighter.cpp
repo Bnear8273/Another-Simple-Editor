@@ -11,7 +11,10 @@
 
 #include <algorithm>
 #include <map>
+#include <mutex>
+#include <set>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace {
@@ -37,19 +40,119 @@ wxString AssetRoot() {
 }
 
 bool IsC(const wxString& ext) { return ext == wxS("c"); }
-bool IsCpp(const wxString& ext) {
-    return ext == wxS("h") || ext == wxS("cc") || ext == wxS("hh") ||
-           ext == wxS("cpp") || ext == wxS("hpp") || ext == wxS("cxx") ||
-           ext == wxS("hxx") || ext == wxS("c++") || ext == wxS("h++");
-}
 }
 
-struct TextMateHighlighter::Impl {
-    wxStyledTextCtrl* editor;
+namespace {
+struct PreparedTheme {
     tml::DefaultOnigLib onig;
     std::map<std::string, std::unique_ptr<tml::IRawGrammar>> rawGrammars;
     std::unique_ptr<tml::IRawTheme> theme;
     std::unique_ptr<tml::Registry> registry;
+    std::map<std::string, tml::Grammar*> grammars;
+    std::vector<std::string> colors;
+};
+
+struct PreloadCache {
+    std::mutex mutex;
+    std::map<std::string, std::shared_ptr<PreparedTheme>> ready;
+    std::set<std::string> loading;
+    std::set<std::string> failed;
+    std::vector<std::thread> workers;
+
+    ~PreloadCache() {
+        for (auto& worker : workers) {
+            if (worker.joinable()) worker.join();
+        }
+    }
+};
+
+PreloadCache& Cache() {
+    static PreloadCache cache;
+    return cache;
+}
+
+std::string ThemeKey(const wxString& themeFile) {
+    return themeFile.ToStdString(wxConvUTF8);
+}
+
+std::shared_ptr<PreparedTheme> FindPrepared(const wxString& themeFile) {
+    auto& cache = Cache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    const auto found = cache.ready.find(ThemeKey(themeFile));
+    return found == cache.ready.end() ? nullptr : found->second;
+}
+
+std::shared_ptr<PreparedTheme> BuildPrepared(const wxString& themeFile) {
+    const wxString root = AssetRoot();
+    auto prepared = std::make_shared<PreparedTheme>();
+    const wxString themeText = ReadUtf8File(root + wxS("/themes/") + themeFile);
+    prepared->theme.reset(tml::parseRawTheme(themeText.ToStdString(wxConvUTF8)));
+    if (!prepared->theme) throw std::runtime_error("Cannot load TextMate theme");
+
+    const std::map<std::string, wxString> files = {
+        {"source.c", wxS("c.tmLanguage.json")},
+        {"source.cpp", wxS("cpp.tmLanguage.json")},
+        {"source.cpp.embedded.macro", wxS("cpp.embedded.macro.tmLanguage.json")},
+        {"source.c.platform", wxS("platform.tmLanguage.json")}
+    };
+    tml::RegistryOptions options;
+    options.onigLib = &prepared->onig;
+    options.theme = prepared->theme.get();
+    PreparedTheme* preparedPtr = prepared.get();
+    options.loadGrammar = [preparedPtr, root, files](const std::string& scope) -> tml::IRawGrammar* {
+        const auto file = files.find(scope);
+        if (file == files.end()) return nullptr;
+        auto& grammar = preparedPtr->rawGrammars[scope];
+        if (!grammar) {
+            const wxString data = ReadUtf8File(root + wxS("/grammars/") + file->second);
+            grammar.reset(tml::parseRawGrammar(data.ToStdString(wxConvUTF8)));
+        }
+        return grammar.get();
+    };
+    prepared->registry = std::make_unique<tml::Registry>(options);
+    prepared->grammars["source.c"] = prepared->registry->loadGrammar("source.c");
+    prepared->grammars["source.cpp"] = prepared->registry->loadGrammar("source.cpp");
+    if (!prepared->grammars["source.c"] || !prepared->grammars["source.cpp"])
+        throw std::runtime_error("Cannot load TextMate grammar");
+    prepared->colors = prepared->registry->getColorMap();
+    return prepared;
+}
+}
+
+void TextMateHighlighter::Preload(const wxString& themeFile) {
+    if (themeFile.empty()) return;
+    auto& cache = Cache();
+    const std::string key = ThemeKey(themeFile);
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    if (cache.ready.count(key) || cache.loading.count(key) || cache.failed.count(key)) return;
+    cache.loading.insert(key);
+    cache.workers.emplace_back([key, themeFile]() {
+        std::shared_ptr<PreparedTheme> prepared;
+        try {
+            prepared = BuildPrepared(themeFile);
+        } catch (...) {
+        }
+        auto& cache = Cache();
+        std::lock_guard<std::mutex> workerLock(cache.mutex);
+        cache.loading.erase(key);
+        if (prepared) cache.ready.emplace(key, std::move(prepared));
+        else cache.failed.insert(key);
+    });
+}
+
+bool TextMateHighlighter::IsThemeReady(const wxString& themeFile) {
+    return static_cast<bool>(FindPrepared(themeFile));
+}
+
+bool TextMateHighlighter::IsThemeFailed(const wxString& themeFile) {
+    auto& cache = Cache();
+    std::lock_guard<std::mutex> lock(cache.mutex);
+    return cache.failed.count(ThemeKey(themeFile)) != 0;
+}
+
+struct TextMateHighlighter::Impl {
+    wxStyledTextCtrl* editor;
+    std::shared_ptr<PreparedTheme> prepared;
     tml::Grammar* grammar = nullptr;
     tml::StackNodeArena arena;
     std::vector<tml::StateStackImpl*> lineStates;
@@ -59,14 +162,16 @@ struct TextMateHighlighter::Impl {
     explicit Impl(wxStyledTextCtrl* control) : editor(control) {}
     ~Impl() { Reset(); }
 
-    void Reset() {
+    void ResetDocument() {
         lineStates.clear();
         arena.clear();
         grammar = nullptr;
-        registry.reset();
-        theme.reset();
-        rawGrammars.clear();
         styles.clear();
+    }
+
+    void Reset() {
+        ResetDocument();
+        prepared.reset();
         colors.clear();
     }
 
@@ -96,51 +201,39 @@ TextMateHighlighter::TextMateHighlighter(wxStyledTextCtrl* editor)
     : impl_(std::make_unique<Impl>(editor)) {}
 TextMateHighlighter::~TextMateHighlighter() = default;
 
-bool TextMateHighlighter::SetLanguage(const wxString& path, const wxString& themeFile, bool dark) {
-    impl_->Reset();
-    const wxString ext = wxFileName(path).GetExt().Lower();
-    if (!IsC(ext) && !IsCpp(ext)) {
+bool TextMateHighlighter::SetLanguage(const wxString& path, bool cFamily,
+                                      const wxString& themeFile, bool dark) {
+    impl_->ResetDocument();
+    impl_->editor->ClearDocumentStyle();
+    if (!cFamily) {
         impl_->editor->SetLexer(wxSTC_LEX_NULL);
+        // The null lexer may use style 0 for newly inserted text.
+        impl_->editor->StyleSetForeground(0, impl_->editor->StyleGetForeground(wxSTC_STYLE_DEFAULT));
+        impl_->editor->StyleSetBold(0, impl_->editor->StyleGetBold(wxSTC_STYLE_DEFAULT));
+        impl_->editor->StyleSetItalic(0, impl_->editor->StyleGetItalic(wxSTC_STYLE_DEFAULT));
+        impl_->editor->StyleSetUnderline(0, impl_->editor->StyleGetUnderline(wxSTC_STYLE_DEFAULT));
+        impl_->editor->StartStyling(0);
+        impl_->editor->SetStyling(impl_->editor->GetLength(), wxSTC_STYLE_DEFAULT);
+        return true;
+    }
+
+    auto prepared = FindPrepared(themeFile);
+    if (!prepared && !IsThemeFailed(themeFile)) {
+        Preload(themeFile);
+        impl_->editor->SetLexer(wxSTC_LEX_NULL);
+        return false;
+    }
+    if (prepared) {
+        impl_->prepared = std::move(prepared);
+        const wxString ext = wxFileName(path).GetExt().Lower();
+        impl_->grammar = impl_->prepared->grammars[IsC(ext) ? "source.c" : "source.cpp"];
+        impl_->colors = impl_->prepared->colors;
+        impl_->editor->SetLexer(wxSTC_LEX_CONTAINER);
         impl_->editor->Colourise(0, -1);
         return true;
     }
 
-    try {
-        const wxString root = AssetRoot();
-        const wxString themePath = root + wxS("/themes/") + themeFile;
-        const wxString themeText = ReadUtf8File(themePath);
-        impl_->theme.reset(tml::parseRawTheme(themeText.ToStdString(wxConvUTF8)));
-        if (!impl_->theme) throw std::runtime_error("Cannot load TextMate theme");
-
-        const std::map<std::string, wxString> files = {
-            {"source.c", wxS("c.tmLanguage.json")},
-            {"source.cpp", wxS("cpp.tmLanguage.json")},
-            {"source.cpp.embedded.macro", wxS("cpp.embedded.macro.tmLanguage.json")},
-            {"source.c.platform", wxS("platform.tmLanguage.json")}
-        };
-        tml::RegistryOptions options;
-        options.onigLib = &impl_->onig;
-        options.theme = impl_->theme.get();
-        options.loadGrammar = [this, root, files](const std::string& scope) -> tml::IRawGrammar* {
-            const auto file = files.find(scope);
-            if (file == files.end()) return nullptr;
-            auto& grammar = impl_->rawGrammars[scope];
-            if (!grammar) {
-                const wxString data = ReadUtf8File(root + wxS("/grammars/") + file->second);
-                grammar.reset(tml::parseRawGrammar(data.ToStdString(wxConvUTF8)));
-            }
-            return grammar.get();
-        };
-        impl_->registry = std::make_unique<tml::Registry>(options);
-        impl_->grammar = impl_->registry->loadGrammar(IsC(ext) ? "source.c" : "source.cpp");
-        if (!impl_->grammar) throw std::runtime_error("Cannot load TextMate grammar");
-        impl_->colors = impl_->registry->getColorMap();
-        impl_->editor->SetLexer(wxSTC_LEX_CONTAINER);
-        impl_->editor->Colourise(0, -1);
-        return true;
-    } catch (const std::exception& error) {
-        wxLogWarning("TextMate: %s", wxString::FromUTF8(error.what()));
-        impl_->Reset();
+    {
         // Keep basic C/C++ highlighting available if the grammar assets are
         // missing or unreadable.
         impl_->editor->SetLexer(wxSTC_LEX_CPP);

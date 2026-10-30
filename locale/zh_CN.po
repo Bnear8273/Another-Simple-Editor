@@ -40,6 +40,12 @@ msgstr "编辑器设置..."
 msgid "Editor Settings"
 msgstr "编辑器设置"
 
+msgid "Appearance"
+msgstr "外观"
+
+msgid "Preview"
+msgstr "预览"
+
 msgid "Color theme"
 msgstr "配色主题"
 
@@ -51,6 +57,12 @@ msgstr "VS Code 2026 深色"
 
 msgid "VS Code 2026 Light"
 msgstr "VS Code 2026 浅色"
+
+msgid "Plain Text"
+msgstr "纯文本"
+
+msgid "C/C++"
+msgstr "C/C++"
 
 msgid "Font"
 msgstr "字体"

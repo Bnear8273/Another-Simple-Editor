@@ -3,6 +3,7 @@
 #include <wx/wx.h>
 #include <wx/fdrepdlg.h>
 #include <wx/stc/stc.h>
+#include <wx/timer.h>
 #include <memory>
 #include "textmate_highlighter.h"
 
@@ -13,6 +14,7 @@ public:
 private:
     wxStyledTextCtrl* editor_ = nullptr;
     std::unique_ptr<TextMateHighlighter> highlighter_;
+    wxTimer syntaxWarmupTimer_;
     wxFont editorFont_;
     wxArrayString fontFamilies_;
     wxArrayString pixelFontFamilies_;
@@ -25,10 +27,15 @@ private:
     int wheelZoomRemainder_ = 0;
     wxFindReplaceData findData_;
     wxFindReplaceDialog* findDialog_ = nullptr;
+    wxChoice* languageChoice_ = nullptr;
+    wxString syntaxLanguageId_ = wxS("plain-text");
+    bool cFamilyHighlighting_ = false;
+    bool manualLanguageSelection_ = false;
 
     void ApplySystemAppearance();
     void UpdateSyntaxLanguage(const wxString& path);
     void ApplySyntaxHighlighting();
+    void OnSyntaxWarmupTimer(wxTimerEvent& event);
     void LoadEditorSettings();
     void SaveEditorSettings();
     int EffectiveFontSize() const;
@@ -61,6 +68,10 @@ private:
     void OnUpdateRedo(wxUpdateUIEvent& event);
     void OnFind(wxCommandEvent& event);
     void OnEditorSettings(wxCommandEvent& event);
+    void OnLanguageChoice(wxCommandEvent& event);
+    void SetSyntaxLanguage(const wxString& id, bool manual);
+    void UpdateLanguageChoice();
+    void UpdateLanguageChoicePosition();
     void OnFindDialogSearch(wxFindDialogEvent& event);
     void OnFindDialogClose(wxFindDialogEvent& event);
     void FindText(bool forward, int flags = -1);

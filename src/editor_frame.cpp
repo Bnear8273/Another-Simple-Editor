@@ -3,6 +3,7 @@
 
 #include <wx/filename.h>
 #include <wx/settings.h>
+#include <algorithm>
 
 namespace {
 constexpr int ID_OPEN = wxID_HIGHEST + 1;
@@ -14,12 +15,40 @@ constexpr int ID_FIND = wxID_HIGHEST + 6;
 constexpr int ID_FIND_NEXT = wxID_HIGHEST + 7;
 constexpr int ID_FIND_PREVIOUS = wxID_HIGHEST + 8;
 constexpr int ID_EDITOR_SETTINGS = wxID_HIGHEST + 9;
+struct LanguageOption {
+    wxString id;
+    wxString label;
+    std::vector<wxString> extensions;
+    bool cFamily;
+};
+
+const std::vector<LanguageOption>& LanguageOptions() {
+    static const std::vector<LanguageOption> options = {
+        {wxS("plain-text"), _("Plain Text"), {}, false},
+        {wxS("cpp"), _("C/C++"),
+         {wxS("c"), wxS("h"), wxS("cc"), wxS("hh"), wxS("cpp"),
+          wxS("hpp"), wxS("cxx"), wxS("hxx"), wxS("c++"), wxS("h++")},
+         true}
+    };
+    return options;
+}
+
+bool IsCppSourceFile(const wxString& path) {
+    const wxString ext = wxFileName(path).GetExt().Lower();
+    for (const auto& option : LanguageOptions()) {
+        if (option.cFamily &&
+            std::find(option.extensions.begin(), option.extensions.end(), ext) != option.extensions.end())
+            return true;
+    }
+    return false;
+}
 }
 
 
 EditorFrame::EditorFrame()
     : wxFrame(nullptr, wxID_ANY, _("Another Simple Editor"), wxDefaultPosition,
-              wxSize(960, 680)) {
+              wxSize(960, 680)),
+      syntaxWarmupTimer_(this) {
     auto* fileMenu = new wxMenu;
     fileMenu->Append(ID_OPEN, _("Open...") + wxS("\tCtrl+O"));
     fileMenu->Append(ID_SAVE, _("Save") + wxS("\tCtrl+S"));
@@ -52,11 +81,25 @@ EditorFrame::EditorFrame()
     editorFont_ = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
     LoadEditorSettings();
     ApplySystemAppearance();
+    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
+    TextMateHighlighter::Preload(ResolveEditorTheme(themeId_, systemDark).textMateFile);
 
-    CreateStatusBar(2);
-    const int statusWidths[] = {-1, FromDIP(170)};
-    SetStatusWidths(2, statusWidths);
+    auto* statusBar = CreateStatusBar(3);
+    const int statusWidths[] = {-1, FromDIP(112), FromDIP(170)};
+    SetStatusWidths(3, statusWidths);
     SetStatusText(_("Ready"), 0);
+    wxArrayString languageLabels;
+    for (const auto& option : LanguageOptions()) languageLabels.Add(option.label);
+    languageChoice_ = new wxChoice(statusBar, wxID_ANY, wxDefaultPosition,
+                                   wxDefaultSize, languageLabels);
+    UpdateLanguageChoice();
+    statusBar->SetMinHeight(languageChoice_->GetBestSize().GetHeight() + FromDIP(2));
+    statusBar->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
+        event.Skip();
+        CallAfter(&EditorFrame::UpdateLanguageChoicePosition);
+    });
+    CallAfter(&EditorFrame::UpdateLanguageChoicePosition);
     UpdateCursorPosition();
 
     Bind(wxEVT_MENU, &EditorFrame::OnOpen, this, ID_OPEN);
@@ -68,6 +111,8 @@ EditorFrame::EditorFrame()
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { FindText(true); }, ID_FIND_NEXT);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { FindText(false); }, ID_FIND_PREVIOUS);
     Bind(wxEVT_MENU, &EditorFrame::OnEditorSettings, this, ID_EDITOR_SETTINGS);
+    Bind(wxEVT_CHOICE, &EditorFrame::OnLanguageChoice, this, languageChoice_->GetId());
+    Bind(wxEVT_TIMER, &EditorFrame::OnSyntaxWarmupTimer, this, syntaxWarmupTimer_.GetId());
     Bind(wxEVT_FIND, &EditorFrame::OnFindDialogSearch, this);
     Bind(wxEVT_FIND_NEXT, &EditorFrame::OnFindDialogSearch, this);
     Bind(wxEVT_FIND_CLOSE, &EditorFrame::OnFindDialogClose, this);
@@ -112,6 +157,9 @@ void EditorFrame::OnSavePointChanged(wxStyledTextEvent&) {
 }
 
 void EditorFrame::UpdateSyntaxLanguage(const wxString&) {
+    if (!manualLanguageSelection_) {
+        SetSyntaxLanguage(IsCppSourceFile(filePath_) ? wxS("cpp") : wxS("plain-text"), false);
+    }
     ApplySyntaxHighlighting();
 }
 
@@ -119,7 +167,65 @@ void EditorFrame::ApplySyntaxHighlighting() {
     const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
     const auto& theme = ResolveEditorTheme(themeId_, systemDark);
-    highlighter_->SetLanguage(filePath_, theme.textMateFile, theme.dark);
+    if (cFamilyHighlighting_ && !TextMateHighlighter::IsThemeReady(theme.textMateFile) &&
+        !TextMateHighlighter::IsThemeFailed(theme.textMateFile)) {
+        TextMateHighlighter::Preload(theme.textMateFile);
+        if (!syntaxWarmupTimer_.IsRunning()) syntaxWarmupTimer_.Start(30);
+        return;
+    }
+    syntaxWarmupTimer_.Stop();
+    highlighter_->SetLanguage(filePath_, cFamilyHighlighting_,
+                              theme.textMateFile, theme.dark);
+}
+
+void EditorFrame::OnSyntaxWarmupTimer(wxTimerEvent&) {
+    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+    const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
+    const auto& theme = ResolveEditorTheme(themeId_, systemDark);
+    if (TextMateHighlighter::IsThemeReady(theme.textMateFile) ||
+        TextMateHighlighter::IsThemeFailed(theme.textMateFile)) {
+        syntaxWarmupTimer_.Stop();
+        ApplySyntaxHighlighting();
+    }
+}
+
+void EditorFrame::OnLanguageChoice(wxCommandEvent&) {
+    const int selection = languageChoice_->GetSelection();
+    if (selection < 0 || static_cast<size_t>(selection) >= LanguageOptions().size()) return;
+    SetSyntaxLanguage(LanguageOptions()[selection].id, true);
+    ApplySyntaxHighlighting();
+}
+
+void EditorFrame::SetSyntaxLanguage(const wxString& id, bool manual) {
+    for (const auto& option : LanguageOptions()) {
+        if (option.id == id) {
+            syntaxLanguageId_ = option.id;
+            cFamilyHighlighting_ = option.cFamily;
+            if (manual) manualLanguageSelection_ = true;
+            UpdateLanguageChoice();
+            return;
+        }
+    }
+}
+
+void EditorFrame::UpdateLanguageChoice() {
+    for (size_t i = 0; i < LanguageOptions().size(); ++i) {
+        if (LanguageOptions()[i].id == syntaxLanguageId_) {
+            languageChoice_->SetSelection(static_cast<int>(i));
+            return;
+        }
+    }
+}
+
+void EditorFrame::UpdateLanguageChoicePosition() {
+    wxRect field;
+    if (GetStatusBar() && languageChoice_ && GetStatusBar()->GetFieldRect(1, field)) {
+        field.Deflate(FromDIP(2), FromDIP(1));
+        const int height = std::min(languageChoice_->GetBestSize().GetHeight(), field.height);
+        field.y += (field.height - height) / 2;
+        field.height = height;
+        languageChoice_->SetSize(field);
+    }
 }
 
 void EditorFrame::UpdateLineNumberWidth() {
@@ -138,7 +244,7 @@ void EditorFrame::UpdateLineNumberWidth() {
 void EditorFrame::UpdateCursorPosition() {
     SetStatusText(wxString::Format(
         _("Line %d, Column %d"), editor_->GetCurrentLine() + 1,
-        editor_->GetColumn(editor_->GetCurrentPos()) + 1), 1);
+        editor_->GetColumn(editor_->GetCurrentPos()) + 1), 2);
 }
 
 void EditorFrame::UpdateTitle() {

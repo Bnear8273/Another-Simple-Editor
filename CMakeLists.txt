@@ -10,6 +10,9 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(BUILD_SHARED_LIBS OFF)
 set(BUILD_TEST OFF)
 set(INSTALL_DOCUMENTATION OFF)
+# Oniguruma declares these as options after setting an older policy version.
+# Keep the values above when configuring a fresh build directory.
+set(CMAKE_POLICY_DEFAULT_CMP0077 NEW)
 add_subdirectory(vendor/oniguruma EXCLUDE_FROM_ALL)
 set_property(GLOBAL PROPERTY JOB_POOLS textmate_compile=2)
 file(GLOB TEXTMATE_SOURCES CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/vendor/textmate/src/*.cpp")

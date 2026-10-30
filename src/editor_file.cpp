@@ -43,6 +43,7 @@ void EditorFrame::OnOpen(wxCommandEvent&) {
     }
 
     filePath_ = selectedPath;
+    manualLanguageSelection_ = false;
     UpdateSyntaxLanguage(filePath_);
     editor_->EmptyUndoBuffer();
     editor_->SetSavePoint();

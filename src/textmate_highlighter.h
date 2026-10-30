@@ -1,6 +1,7 @@
 #pragma once
 
 #include <memory>
+#include <wx/event.h>
 #include <wx/string.h>
 
 class wxStyledTextCtrl;
@@ -13,7 +14,11 @@ public:
     explicit TextMateHighlighter(wxStyledTextCtrl* editor);
     ~TextMateHighlighter();
 
-    bool SetLanguage(const wxString& path, const wxString& themeFile, bool dark);
+    static void Preload(const wxString& themeFile);
+    static bool IsThemeReady(const wxString& themeFile);
+    static bool IsThemeFailed(const wxString& themeFile);
+    bool SetLanguage(const wxString& path, bool cFamily,
+                     const wxString& themeFile, bool dark);
     void InvalidateFrom(int position);
     void StyleNeeded(wxStyledTextEvent& event);
 

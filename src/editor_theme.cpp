@@ -5,8 +5,8 @@
 const std::vector<EditorTheme>& AvailableEditorThemes() {
     static const std::vector<EditorTheme> themes = {
         {wxS("system"), _("Follow system"), wxEmptyString, false},
-        {wxS("2026-dark"), wxS("VS Code 2026 Dark"), wxS("2026-dark-combined.json"), true},
-        {wxS("2026-light"), wxS("VS Code 2026 Light"), wxS("light_modern-combined.json"), false}
+        {wxS("2026-dark"), _("VS Code 2026 Dark"), wxS("2026-dark-combined.json"), true},
+        {wxS("2026-light"), _("VS Code 2026 Light"), wxS("light_modern-combined.json"), false}
     };
     return themes;
 }
