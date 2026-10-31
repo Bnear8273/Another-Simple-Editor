@@ -22,6 +22,7 @@ public:
     void CancelCompletion();
     State GetState() const { return state_; }
     bool IsCompletionTrigger(std::string_view character) const;
+    bool CompletionPending() const { return completionId_ != 0 || static_cast<bool>(retryCallback_); }
     std::string DrainErrors() { return transport_.DrainErrors(); }
 
 private:

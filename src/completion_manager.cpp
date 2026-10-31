@@ -41,6 +41,10 @@ bool Matches(const wxString& candidate, const wxString& prefix) {
     for (const auto c : word) if (position < query.length() && c == query[position]) ++position;
     return position == query.length();
 }
+std::string CompletionKey(const lsp::CompletionItem& item) {
+    return item.label + '\0' + item.insertText + '\0' +
+           (item.textEdit ? item.textEdit->text : std::string()) + '\0' + std::to_string(item.kind);
+}
 void JsonString(rapidjson::Writer<rapidjson::StringBuffer>& w, const wxString& s) {
     const auto u = Utf8(s); w.String(u.data(), static_cast<rapidjson::SizeType>(u.size()));
 }
@@ -92,14 +96,16 @@ CompletionManager::CompletionManager(EditorFrame* frame, wxStyledTextCtrl* edito
     : frame_(frame), editor_(editor), timer_(this) {
     Load();
     Bind(wxEVT_TIMER, &CompletionManager::OnTimer, this, timer_.GetId());
-    editor_->AutoCompSetSeparator('\n');
-    editor_->AutoCompSetOrder(wxSTC_ORDER_CUSTOM);
-    editor_->AutoCompSetChooseSingle(false);
-    editor_->AutoCompSetAutoHide(true);
-    editor_->AutoCompSetIgnoreCase(false);
+    frame_->Bind(wxEVT_ACTIVATE, &CompletionManager::OnFrameActivate, this);
+    editor_->Bind(wxEVT_KILL_FOCUS, &CompletionManager::OnEditorFocusLost, this);
+    popup_ = std::make_unique<CompletionPopup>(editor_, [this](int index) { Accept(index); });
     timer_.Start(25);
 }
-CompletionManager::~CompletionManager() { timer_.Stop(); Stop(); }
+CompletionManager::~CompletionManager() {
+    frame_->Unbind(wxEVT_ACTIVATE, &CompletionManager::OnFrameActivate, this);
+    editor_->Unbind(wxEVT_KILL_FOCUS, &CompletionManager::OnEditorFocusLost, this);
+    timer_.Stop(); Stop();
+}
 void CompletionManager::Load() {
     wxConfig c(wxS("SingleCode")); long mode = 0;
     c.Read(wxS("/Completion/Mode"), &mode, 0L); mode_ = static_cast<int>(wxClip(mode, 0L, 2L));
@@ -166,13 +172,13 @@ void CompletionManager::SetDocument(SyntaxLanguage language, const wxString& pat
 }
 void CompletionManager::Stop() {
     completionQueued_ = false;
-    suppressCancel_ = true; editor_->AutoCompCancel(); suppressCancel_ = false;
+    ClosePopup();
     if (probe_) {
         if (!probe_->done && probePid_) wxProcess::Kill(static_cast<int>(probePid_), wxSIGKILL, wxKILL_CHILDREN);
         probe_.release()->Retire(); probePid_ = 0;
     }
     if (!probeFile_.empty()) { wxRemoveFile(probeFile_); probeFile_.clear(); }
-    session_.Stop(); items_.clear(); labels_.clear(); placeholders_.clear(); requestedDuringStartup_ = false;
+    session_.Stop(); items_.clear(); labels_.clear(); cachedItems_.clear(); placeholders_.clear(); requestedDuringStartup_ = false;
     requestCaret_ = -1;
     if (!temporaryDirectory_.empty()) {
         wxFileName::Rmdir(temporaryDirectory_); temporaryDirectory_.clear();
@@ -255,10 +261,8 @@ void CompletionManager::LaunchClangd() {
 }
 void CompletionManager::Modified(const wxStyledTextEvent& event) {
     if (changing_) return;
-    if (editor_->AutoCompActive()) {
-        suppressCancel_ = true; editor_->AutoCompCancel(); suppressCancel_ = false;
-        items_.clear(); labels_.clear();
-    }
+    if (popup_->Active()) resultsStale_ = true;
+    pendingKey_.clear();
     const int position = event.GetPosition(), length = event.GetLength();
     const bool inserted = (event.GetModificationType() & wxSTC_MOD_INSERTTEXT) != 0;
     for (size_t i = 0; i < placeholders_.size(); ++i) {
@@ -298,9 +302,8 @@ void CompletionManager::CursorMoved() {
         const int caret = editor_->GetCurrentPos();
         if (caret < active.first || caret > active.second) placeholders_.clear();
     }
-    if (requestCaret_ >= 0 && editor_->GetCurrentPos() != requestCaret_) {
-        session_.CancelCompletion(); requestCaret_ = -1;
-        suppressCancel_ = true; editor_->AutoCompCancel(); suppressCancel_ = false;
+    if (!completionQueued_ && requestCaret_ >= 0 && editor_->GetCurrentPos() != requestCaret_) {
+        session_.CancelCompletion(); requestCaret_ = -1; ClosePopup();
     }
 }
 void CompletionManager::Request(bool manual) {
@@ -308,6 +311,10 @@ void CompletionManager::Request(bool manual) {
     int start = caret;
     while (start > 0 && WordByte(editor_->GetCharAt(start - 1))) --start;
     if (!manual && dismissedStart_ == start) return;
+    if (popup_->Active()) {
+        if (start == prefixStart_ && start < caret) RefreshVisible(caret, start);
+        else ClosePopup();
+    }
     if (manual) dismissedStart_ = -1;
     if (mode_ == 0 && (probe_ || session_.GetState() == lsp::Session::State::Starting)) { requestedDuringStartup_ = true; return; }
     // A fresh empty prefix only opens automatically on a trigger advertised
@@ -354,14 +361,29 @@ void CompletionManager::Request(bool manual) {
     while (tokens.HasMoreTokens()) { const auto word = tokens.GetNextToken(); if (word.StartsWith(prefix)) { lsp::CompletionItem i; i.label = Utf8(word); items.push_back(std::move(i)); } }
     Show(std::move(items), caret, start);
 }
+void CompletionManager::ClosePopup() {
+    popup_->Hide(); items_.clear(); labels_.clear(); cachedItems_.clear();
+    pendingKey_.clear(); resultsStale_ = false;
+}
 void CompletionManager::Show(std::vector<lsp::CompletionItem> items, int caret, int prefixStart) {
     if (editor_->GetCurrentPos() != caret) return;
     std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
         return (a.sortText.empty() ? a.label : a.sortText) < (b.sortText.empty() ? b.label : b.sortText);
     });
+    if (items.empty() && session_.CompletionPending()) return;
+    cachedItems_ = std::move(items);
+    resultsStale_ = false;
+    RefreshVisible(caret, prefixStart);
+    if (!pendingKey_.empty()) {
+        const auto key = std::move(pendingKey_); pendingKey_.clear();
+        auto found = std::find_if(items_.begin(), items_.end(), [&](const auto& item) { return CompletionKey(item) == key; });
+        if (found != items_.end()) Accept(static_cast<int>(found - items_.begin()));
+    }
+}
+void CompletionManager::RefreshVisible(int caret, int prefixStart) {
     const wxString prefix = editor_->GetTextRange(prefixStart, caret);
-    items_.clear(); labels_.clear(); wxString list;
-    for (auto& item : items) {
+    items_.clear(); labels_.clear();
+    for (const auto& item : cachedItems_) {
         const wxString filter = Wx(item.filterText.empty() ? item.label : item.filterText);
         if (!Matches(filter, prefix)) continue;
         wxString label = Wx(item.label); label.Replace(wxS("\n"), wxS(" "));
@@ -369,18 +391,9 @@ void CompletionManager::Show(std::vector<lsp::CompletionItem> items, int caret, 
         if (!kind.empty()) label += wxS("  [") + kind + wxS("]");
         if (!item.detail.empty()) { wxString detail = Wx(item.detail); detail.Replace(wxS("\n"), wxS(" ")); label += wxS("  ") + detail; }
         if (label.empty() || labels_.size() >= 500) continue;
-        if (!list.empty()) list += '\n'; list += label;
-        labels_.push_back(label); items_.push_back(std::move(item));
+        labels_.push_back(label); items_.push_back(item);
     }
-    suppressCancel_ = true; if (editor_->AutoCompActive()) editor_->AutoCompCancel(); suppressCancel_ = false;
-    if (items_.empty()) return;
-    editor_->AutoCompShow(0, list);
-    if (editor_->AutoCompActive() && !PositionCompletionPopup(*editor_)) {
-        // Do not accept a completion through Enter if its popup cannot be
-        // placed on the current backend.
-        suppressCancel_ = true; editor_->AutoCompCancel(); suppressCancel_ = false;
-        items_.clear(); labels_.clear();
-    }
+    popup_->Update(labels_, prefixStart);
 }
 bool CompletionManager::KeyDown(wxKeyEvent& event) {
     const int key = event.GetKeyCode();
@@ -388,10 +401,13 @@ bool CompletionManager::KeyDown(wxKeyEvent& event) {
         if (mode_ == 2 || !SupportsService()) return false;
         Request(true); return true;
     }
-    if (editor_->AutoCompActive() && key == WXK_ESCAPE) {
-        dismissedStart_ = prefixStart_; editor_->AutoCompCancel(); return true;
+    if (popup_->Active() && !event.ControlDown() && !event.AltDown() && !event.MetaDown()) {
+        if (key == WXK_ESCAPE) { dismissedStart_ = prefixStart_; session_.CancelCompletion(); ClosePopup(); return true; }
+        if (key == WXK_UP || key == WXK_DOWN) { popup_->MoveSelection(key == WXK_UP ? -1 : 1); return true; }
+        if (key == WXK_PAGEUP || key == WXK_PAGEDOWN) { popup_->MoveSelection(key == WXK_PAGEUP ? -8 : 8); return true; }
+        if (key == WXK_RETURN || key == WXK_NUMPAD_ENTER || key == WXK_TAB) { Accept(popup_->Selected()); return true; }
     }
-    if (!editor_->AutoCompActive() && !placeholders_.empty() && key == WXK_TAB && !event.ControlDown() && !event.AltDown()) {
+    if (!popup_->Active() && !placeholders_.empty() && key == WXK_TAB && !event.ControlDown() && !event.AltDown()) {
         if (event.ShiftDown()) { if (placeholderIndex_ > 0) --placeholderIndex_; }
         else if (placeholderIndex_ + 1 < placeholders_.size()) ++placeholderIndex_;
         else { placeholders_.clear(); return true; }
@@ -401,26 +417,26 @@ bool CompletionManager::KeyDown(wxKeyEvent& event) {
     return false;
 }
 bool CompletionManager::Character(wxKeyEvent& event) {
-    if (!editor_->AutoCompActive() || event.ControlDown() || event.AltDown() || event.MetaDown()) return false;
+    if (!popup_->Active() || resultsStale_ || event.ControlDown() || event.AltDown() || event.MetaDown()) return false;
     const int unicode = event.GetUnicodeKey();
     if (unicode < 32 || unicode > 126) return false;
-    const int index = editor_->AutoCompGetCurrent();
+    const int index = popup_->Selected();
     if (index < 0 || static_cast<size_t>(index) >= items_.size()) return false;
     const auto& item = items_[static_cast<size_t>(index)];
     const std::string character(1, static_cast<char>(unicode));
     if (std::find(item.commitCharacters.begin(), item.commitCharacters.end(), character) == item.commitCharacters.end()) return false;
     const auto insertion = item.textEdit ? item.textEdit->text : item.insertText;
     const bool inserted = unicode == '(' && insertion.find(character) != std::string::npos;
-    editor_->AutoCompComplete();
+    Accept(index);
     return inserted;
 }
-void CompletionManager::Selection(wxStyledTextEvent& event) {
+void CompletionManager::Accept(int index) {
+    if (index < 0 || static_cast<size_t>(index) >= items_.size()) return;
+    if (resultsStale_) { pendingKey_ = CompletionKey(items_[static_cast<size_t>(index)]); return; }
     if (requestCaret_ != editor_->GetCurrentPos()) return;
-    const auto found = std::find(labels_.begin(), labels_.end(), event.GetString());
-    if (found == labels_.end()) return;
-    const size_t index = static_cast<size_t>(found - labels_.begin());
-    const auto item = items_[index];
-    suppressCancel_ = true; editor_->AutoCompCancel(); suppressCancel_ = false;
+    const auto item = items_[static_cast<size_t>(index)];
+    popup_->Hide();
+    editor_->SetFocus();
     const std::string before = CurrentText();
     struct Edit { size_t start, end; std::string text; bool main; };
     std::vector<Edit> edits;
@@ -454,14 +470,23 @@ void CompletionManager::Selection(wxStyledTextEvent& event) {
     editor_->EndUndoAction(); changing_ = false;
     session_.Change(CurrentText()); items_.clear(); labels_.clear(); requestCaret_ = -1;
 }
-void CompletionManager::Cancelled() {
-    if (suppressCancel_) return;
-    // Only an explicit Escape in KeyDown suppresses the rest of this word.
-    // Scintilla can also cancel its list during ordinary editing.
-    session_.CancelCompletion();
-    requestCaret_ = -1;
-    items_.clear();
-    labels_.clear();
+void CompletionManager::OnEditorFocusLost(wxFocusEvent& event) {
+    CallAfter([this] {
+        if (!editor_->HasFocus() && !popup_->OwnsFocus()) {
+            session_.CancelCompletion(); requestCaret_ = -1; ClosePopup();
+        }
+    });
+    event.Skip();
+}
+void CompletionManager::OnFrameActivate(wxActivateEvent& event) {
+    if (!event.GetActive()) {
+        CallAfter([this] {
+            if (!frame_->IsActive() && !popup_->OwnsFocus()) {
+                session_.CancelCompletion(); requestCaret_ = -1; ClosePopup();
+            }
+        });
+    }
+    event.Skip();
 }
 void CompletionManager::OnTimer(wxTimerEvent&) {
     if (probe_) {

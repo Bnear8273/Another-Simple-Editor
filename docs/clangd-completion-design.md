@@ -1,6 +1,6 @@
 # clangd 自动补全设计
 
-状态：已接入编辑器；补全与降级交互已在 Linux GTK/X11（Xvfb）下验证，尚在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion` 和 `editor-completion-wayland-position` 分别覆盖 X11 下的按键交互与 Wayland 下的原生弹窗位置；后者应在实际 Wayland 桌面运行。未验证 Windows 和 macOS。
+状态：已接入编辑器；补全与降级交互已在 Linux GTK/X11（Xvfb）下验证，尚在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion`、`editor-completion-rapid-selection` 和 `editor-completion-member` 覆盖 X11 下的窗口持续显示、快速选择和成员补全；`editor-completion-wayland-position` 覆盖 Wayland 下的原生弹窗位置，应在实际 Wayland 桌面运行。未验证 Windows 和 macOS。
 
 ## 范围
 
@@ -24,7 +24,7 @@ clangd 正常工作时不额外混入关键词兜底结果。保留词补全采�
 - 文本修改完成并更新光标后统一请求补全，覆盖输入、删除与粘贴；同一事件循环内的多次修改合并为一次请求。
 - 若文档分析尚未完成时返回空候选，收到当前文档版本的分析完成通知后自动重试一次；编辑、取消和切换文档会取消过期重试，不展示分析通知中的诊断。
 - 异步请求，避免为防抖引入明显延迟。新输入或光标位置变化后，取消或丢弃过期请求及结果，不能用旧结果覆盖当前列表。
-- 补全列表沿用系统外观，显示名称、类型和简短签名；暂不显示说明文档。弹出时默认选中第一项。方向键选择，Tab 或 Enter 接受，Esc 关闭；没有匹配项时不拦截 Tab 和 Enter。
+- 补全列表沿用系统外观，显示名称、类型和简短签名；暂不显示说明文档。连续输入时先筛选当前候选，在原有窗口内更新结果，避免反复关闭和重开。若用户在新结果到达前确认，等待当前文档版本的结果并确认候选仍存在后再插入。弹出时默认选中第一项。方向键选择，Tab 或 Enter 接受，Esc 关闭；没有匹配项时不拦截 Tab 和 Enter。
 - 用户按 Esc 后，同一个词继续输入时保持关闭；开始下一个词或手动触发时可再次显示。光标离开补全位置、切换文件或语言、候选项为空时关闭列表。
 - 尽可能采用 clangd 返回的 `filterText` 和 `sortText` 筛选排序；缺失时使用名称。支持 clangd 提供的提交字符，保证字符不重复插入。
 - 支持函数补全及参数占位符，以 Tab 跳转，参考 VS Code 的交互，并与已有的括号自动补全协调。实际插入内容以 clangd 返回结果为准。
@@ -53,6 +53,6 @@ clangd 退出时可自动重试一次，持续失败则停止重试并显示不�
 
 `make build` 后运行 `ctest --test-dir build-clang -R '^lsp-session$' --output-on-failure`。测试通过本地 stdio 假服务复现初次空补全与分析完成通知的两种先后顺序，检查取消、文档版本变化、单次重试及连续会话重启；测试需要 Python 3，不连接网络。
 
-实际 GUI 在 Linux GTK/X11（Xvfb）下验证了首次 `std::cout` 候选、删除后的列表刷新、立即切换 C/C++、Esc、Ctrl+Space、普通列表取消、启动期间输入后的关键词降级以及关闭补全。检查包含 GTK 原生弹窗的映射状态，并截取窗口画面。在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion` 和 `editor-completion-wayland-position` 分别覆盖 X11 下的按键交互与 Wayland 下的原生弹窗位置；后者应在实际 Wayland 桌面运行。未验证 Windows 和 macOS。
+实际 GUI 在 Linux GTK/X11（Xvfb）下验证了首次 `std::cout` 候选、删除后的列表刷新、立即切换 C/C++、Esc、Ctrl+Space、普通列表取消、启动期间输入后的关键词降级以及关闭补全。检查包含 GTK 原生弹窗的映射状态，并截取窗口画面。在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion`、`editor-completion-rapid-selection` 和 `editor-completion-member` 覆盖 X11 下的窗口持续显示、快速选择和成员补全；`editor-completion-wayland-position` 覆盖 Wayland 下的原生弹窗位置，应在实际 Wayland 桌面运行。未验证 Windows 和 macOS。
 
 异步进程处理器在收到自身退出通知后释放，避免语言服务或编译器探测快速重启时，旧进程通知作用于复用同一地址的新对象。

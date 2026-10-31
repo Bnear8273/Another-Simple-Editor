@@ -1,6 +1,7 @@
 #include "../src/editor_frame.h"
 
 #include <wx/app.h>
+#include <wx/listbox.h>
 #include <wx/stc/stc.h>
 #include <wx/timer.h>
 #include <wx/uiaction.h>
@@ -15,6 +16,21 @@
 #if wxUSE_UIACTIONSIMULATOR
 namespace {
 bool waylandPositionTest = false;
+bool rapidSelectionTest = false;
+bool memberCompletionTest = false;
+bool PopupShown(wxWindow* frame) {
+    GList* windows = gtk_window_list_toplevels();
+    bool found = false;
+    for (GList* item = windows; item; item = item->next) {
+        auto* widget = GTK_WIDGET(item->data);
+        if (GTK_IS_WINDOW(widget) && gtk_window_get_window_type(GTK_WINDOW(widget)) == GTK_WINDOW_POPUP &&
+            gtk_window_get_transient_for(GTK_WINDOW(widget)) == GTK_WINDOW(frame->GetHandle()) && gtk_widget_get_mapped(widget)) {
+            found = true; break;
+        }
+    }
+    g_list_free(windows);
+    return found;
+}
 wxWindow* FindControl(wxWindow* parent, const wxClassInfo* type) {
     if (parent->IsKindOf(type)) return parent;
     for (auto* child : parent->GetChildren())
@@ -29,6 +45,7 @@ class EditorCompletionTest final : public wxApp {
     wxUIActionSimulator input_;
     int phase_ = 0, ticks_ = 0, total_ = 0, result_ = 1;
     bool popupBeforeEnter_ = false;
+    int popupUnmaps_ = 0;
 
     void Finish(int result, const char* message) {
         result_ = result;
@@ -44,6 +61,11 @@ class EditorCompletionTest final : public wxApp {
             if (frame_->GetStatusBar()->GetStatusText(1) != "clangd ready") {
                 if (ticks_ > 100) Finish(77, "SKIP: clangd completion is unavailable or disabled");
                 return;
+            }
+            if (memberCompletionTest) {
+                editor_->SetText("struct S { int value; };\nvoid f() { S s; s");
+                editor_->GotoPos(editor_->GetTextLength()); editor_->SetFocus();
+                phase_ = 8; ticks_ = 0; return;
             }
             if (waylandPositionTest) {
                 editor_->SetText("int main () {\n    ret\n}");
@@ -65,13 +87,13 @@ class EditorCompletionTest final : public wxApp {
         case 2:
             if (ticks_ < 25) return;
             if (editor_->GetText() != "int main () {}") { Finish(1, "FAIL: brace pair was not inserted"); return; }
-            popupBeforeEnter_ = editor_->AutoCompActive();
+            popupBeforeEnter_ = PopupShown(frame_);
             if (!input_.Char(WXK_RETURN)) { Finish(1, "FAIL: could not type Enter"); return; }
             phase_ = 3; ticks_ = 0;
             break;
         case 4: {
             if (ticks_ < 10) return;
-            if (!editor_->AutoCompActive()) {
+            if (!PopupShown(frame_)) {
                 if (ticks_ > 60) Finish(1, "FAIL: no completion list for ret");
                 return;
             }
@@ -124,10 +146,79 @@ class EditorCompletionTest final : public wxApp {
         }
         case 5:
             if (ticks_ < 10) return;
-            if (!editor_->AutoCompActive()) {
+            if (!PopupShown(frame_)) {
                 if (ticks_ > 60) Finish(1, "FAIL: no completion list after typing ret");
                 return;
             }
+            {
+                GtkWidget* frameWidget = GTK_WIDGET(frame_->GetHandle());
+                GList* windows = gtk_window_list_toplevels();
+                GtkWidget* popup = nullptr;
+                for (GList* item = windows; item; item = item->next) {
+                    GtkWidget* widget = GTK_WIDGET(item->data);
+                    if (GTK_IS_WINDOW(widget) && gtk_window_get_window_type(GTK_WINDOW(widget)) == GTK_WINDOW_POPUP &&
+                        gtk_window_get_transient_for(GTK_WINDOW(widget)) == GTK_WINDOW(frameWidget) && gtk_widget_get_mapped(widget)) {
+                        popup = widget; break;
+                    }
+                }
+                g_list_free(windows);
+                if (!popup) { Finish(1, "FAIL: completion popup is not mapped"); return; }
+                g_signal_connect(popup, "unmap", G_CALLBACK(+[](GtkWidget*, gpointer data) {
+                    ++*static_cast<int*>(data);
+                }), &popupUnmaps_);
+                editor_->SetFocus();
+                if (!input_.Char('u')) { Finish(1, "FAIL: could not extend prefix"); return; }
+                if (rapidSelectionTest) {
+                    if (!input_.Char(WXK_RETURN)) { Finish(1, "FAIL: could not accept completion"); return; }
+                    phase_ = 6;
+                } else phase_ = 7;
+                ticks_ = 0;
+            }
+            break;
+        case 8:
+            if (ticks_ < 15) return;
+            editor_->SetFocus();
+            if (PopupShown(frame_) && !input_.Char(WXK_ESCAPE)) { Finish(1, "FAIL: could not dismiss initial completion"); return; }
+            phase_ = 12; ticks_ = 0; break;
+        case 12:
+            if (ticks_ < 3) return;
+            editor_->SetFocus();
+            if (!input_.Char('.')) { Finish(1, "FAIL: could not type member trigger"); return; }
+            phase_ = 13; ticks_ = 0; break;
+        case 13:
+            if (ticks_ < 3) return;
+            if (!editor_->GetText().EndsWith("s.")) { Finish(1, "FAIL: member trigger was not inserted"); return; }
+            phase_ = 9; ticks_ = 0; break;
+        case 9:
+            if (!PopupShown(frame_)) {
+                if (ticks_ > 60) Finish(1, "FAIL: no completion for member trigger");
+                return;
+            }
+            editor_->SetFocus();
+            if (!input_.Text("val")) { Finish(1, "FAIL: could not type member prefix"); return; }
+            phase_ = 10; ticks_ = 0; break;
+        case 10: {
+            if (ticks_ < 10) return;
+            auto* list = wxDynamicCast(FindControl(editor_, wxCLASSINFO(wxListBox)), wxListBox);
+            if (!PopupShown(frame_) || !list || !list->GetStringSelection().Contains("value")) {
+                if (ticks_ > 60) {
+                    std::fprintf(stderr, "text=[%s] shown=%d list=%p selected=[%s]\n", editor_->GetText().utf8_str().data(), PopupShown(frame_), static_cast<void*>(list), list ? list->GetStringSelection().utf8_str().data() : "");
+                    Finish(1, "FAIL: expected value member completion");
+                }
+                return;
+            }
+            editor_->SetFocus();
+            if (!input_.Char(WXK_RETURN)) { Finish(1, "FAIL: could not accept member completion"); return; }
+            phase_ = 11; ticks_ = 0; break;
+        }
+        case 11:
+            if (ticks_ < 5) return;
+            if (!editor_->GetText().Contains("s.value")) { Finish(1, "FAIL: member completion inserted wrong text"); return; }
+            Finish(0, "PASS: member trigger and completion"); break;
+        case 7:
+            if (ticks_ < 15) return;
+            if (popupUnmaps_) { Finish(1, "FAIL: completion popup disappeared while typing"); return; }
+            if (!PopupShown(frame_)) { Finish(1, "FAIL: no completion after extending prefix"); return; }
             editor_->SetFocus();
             if (!input_.Char(WXK_RETURN)) { Finish(1, "FAIL: could not accept completion"); return; }
             phase_ = 6; ticks_ = 0;
@@ -135,6 +226,7 @@ class EditorCompletionTest final : public wxApp {
         case 6:
             if (ticks_ < 5) return;
             if (!editor_->GetText().Contains("return")) {
+                if (ticks_ < 60) return;
                 std::fprintf(stderr, "Actual text: %s\n", editor_->GetText().utf8_str().data());
                 Finish(1, "FAIL: Enter did not insert the selected completion");
             }
@@ -174,6 +266,8 @@ int main(int argc, char** argv) {
     if (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) return 77;
 #endif
     waylandPositionTest = argc > 1 && std::strcmp(argv[1], "wayland-position") == 0;
+    rapidSelectionTest = argc > 1 && std::strcmp(argv[1], "rapid-selection") == 0;
+    memberCompletionTest = argc > 1 && std::strcmp(argv[1], "member-completion") == 0;
     int appArgc = 1;
     return wxEntry(appArgc, argv);
 }

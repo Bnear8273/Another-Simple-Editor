@@ -1,6 +1,10 @@
 #include "completion_popup.h"
 
+#include <wx/listbox.h>
+#include <wx/popupwin.h>
 #include <wx/stc/stc.h>
+#include <wx/sizer.h>
+#include <wx/settings.h>
 
 #ifdef __WXGTK__
 #include <gtk/gtk.h>
@@ -9,52 +13,96 @@
 #endif
 #endif
 
-bool PositionCompletionPopup(wxStyledTextCtrl& editor) {
+struct CompletionPopup::Impl {
+    wxStyledTextCtrl* editor;
+    wxPopupWindow* window;
+    wxListBox* list;
+    std::function<void(int)> accept;
+    std::vector<wxString> labels;
+
+    Impl(wxStyledTextCtrl* e, std::function<void(int)> a) : editor(e), accept(std::move(a)) {
+        window = new wxPopupWindow(editor, wxBORDER_SIMPLE);
+        window->SetName("CompletionPopup");
+        list = new wxListBox(window, wxID_ANY, wxDefaultPosition, wxDefaultSize, 0, nullptr, wxLB_SINGLE);
+        list->SetFont(editor->StyleGetFont(wxSTC_STYLE_DEFAULT));
+        auto* sizer = new wxBoxSizer(wxVERTICAL);
+        sizer->Add(list, 1, wxEXPAND);
+        window->SetSizer(sizer);
+        list->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent& event) {
+            const int index = list->HitTest(event.GetPosition());
+            if (index != wxNOT_FOUND) accept(index);
+            else event.Skip();
+        });
+    }
+    ~Impl() { window->Destroy(); }
+
+    bool Anchor(int prefixStart) {
+        const wxPoint caret = editor->PointFromPosition(prefixStart);
+        const int height = editor->TextHeight(editor->LineFromPosition(prefixStart));
+        window->Position(editor->ClientToScreen(caret), wxSize(0, height));
+        window->Show();
 #if defined(__WXGTK__) && defined(GDK_WINDOWING_WAYLAND)
 #if GTK_CHECK_VERSION(3, 22, 0)
-#define ASE_WAYLAND_POPUP 1
+        if (GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) {
+            GtkWidget* editorWidget = GTK_WIDGET(editor->GetHandle());
+            GtkWidget* parentWidget = gtk_widget_get_toplevel(editorWidget);
+            GtkWidget* popup = GTK_WIDGET(window->GetHandle());
+            if (!GTK_IS_WINDOW(parentWidget) || !GTK_IS_WINDOW(popup)) return false;
+            GdkWindow* gdkWindow = gtk_widget_get_window(popup);
+            gint x = 0, y = 0;
+            if (!gdkWindow || !gtk_widget_translate_coordinates(editorWidget, parentWidget, caret.x, caret.y, &x, &y)) return false;
+            GdkRectangle anchor{x, y, 1, height};
+            gtk_widget_hide(popup);
+            gdk_window_move_to_rect(gdkWindow, &anchor, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST,
+                static_cast<GdkAnchorHints>(GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X | GDK_ANCHOR_SLIDE_Y), 0, 0);
+            gtk_widget_show(popup);
+        }
 #endif
 #endif
-
-#ifdef ASE_WAYLAND_POPUP
-    if (!GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) return true;
-
-    GtkWidget* editorWidget = GTK_WIDGET(editor.GetHandle());
-    if (!editorWidget) return false;
-    GtkWidget* parentWidget = gtk_widget_get_toplevel(editorWidget);
-    if (!GTK_IS_WINDOW(parentWidget)) return false;
-
-    // wxStyledTextCtrl owns its completion popup as a direct child. Locate the
-    // mapped transient window without depending on its private class or name.
-    GtkWidget* popup = nullptr;
-    for (wxWindow* child : editor.GetChildren()) {
-        GtkWidget* widget = GTK_WIDGET(child->GetHandle());
-        if (!widget || !GTK_IS_WINDOW(widget) || !gtk_widget_get_mapped(widget) ||
-            gtk_window_get_window_type(GTK_WINDOW(widget)) != GTK_WINDOW_POPUP ||
-            gtk_window_get_transient_for(GTK_WINDOW(widget)) != GTK_WINDOW(parentWidget)) continue;
-        if (popup) return false;
-        popup = widget;
+        return true;
     }
-    if (!popup) return false;
-    GdkWindow* window = gtk_widget_get_window(popup);
-    if (!window) return false;
+};
 
-    const int position = editor.GetCurrentPos();
-    const wxPoint caret = editor.PointFromPosition(position);
-    gint x = 0, y = 0;
-    if (!gtk_widget_translate_coordinates(editorWidget, parentWidget, caret.x, caret.y, &x, &y)) return false;
-    GdkRectangle anchor{x, y, 1, editor.TextHeight(editor.LineFromPosition(position))};
-
-    // wxWidgets 3.2 clamps its Scintilla popup to desktop-global monitor
-    // coordinates, whereas Wayland expects coordinates relative to the parent.
-    // GTK must remap the popup for the new anchor to take effect.
-    gtk_widget_hide(popup);
-    gdk_window_move_to_rect(window, &anchor, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST,
-                            static_cast<GdkAnchorHints>(GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X |
-                                                        GDK_ANCHOR_SLIDE_Y), 0, 0);
-    gtk_widget_show(popup);
-#else
-    (void)editor;
-#endif
+CompletionPopup::CompletionPopup(wxStyledTextCtrl* editor, std::function<void(int)> accept)
+    : impl_(std::make_unique<Impl>(editor, std::move(accept))) {}
+CompletionPopup::~CompletionPopup() = default;
+bool CompletionPopup::Active() const { return impl_->window->IsShown(); }
+bool CompletionPopup::OwnsFocus() const {
+    for (wxWindow* focus = wxWindow::FindFocus(); focus; focus = focus->GetParent())
+        if (focus == impl_->window) return true;
+    return false;
+}
+int CompletionPopup::Selected() const { return impl_->list->GetSelection(); }
+void CompletionPopup::Hide() { impl_->window->Hide(); impl_->labels.clear(); }
+void CompletionPopup::MoveSelection(int amount) {
+    const int count = static_cast<int>(impl_->labels.size());
+    if (!count) return;
+    int index = Selected();
+    index = wxClip(index + amount, 0, count - 1);
+    impl_->list->SetSelection(index);
+    impl_->list->EnsureVisible(index);
+}
+bool CompletionPopup::Update(const std::vector<wxString>& labels, int prefixStart) {
+    if (labels.empty()) { Hide(); return false; }
+    if (Active() && labels == impl_->labels) return true;
+    int selected = Selected();
+    wxString previous;
+    if (selected >= 0 && static_cast<size_t>(selected) < impl_->labels.size()) previous = impl_->labels[selected];
+    impl_->labels = labels;
+    wxArrayString values;
+    for (const auto& label : labels) values.Add(label);
+    impl_->list->Freeze();
+    impl_->list->Set(values);
+    int index = previous.empty() ? wxNOT_FOUND : values.Index(previous);
+    if (index == wxNOT_FOUND) index = 0;
+    impl_->list->SetSelection(index);
+    impl_->list->Thaw();
+    if (!Active()) {
+        const int lineHeight = impl_->editor->TextHeight(impl_->editor->LineFromPosition(prefixStart));
+        const int rows = wxMin(8, static_cast<int>(labels.size()));
+        impl_->window->SetSize(impl_->editor->FromDIP(500), wxMax(impl_->editor->FromDIP(50), lineHeight * rows + impl_->editor->FromDIP(12)));
+        impl_->window->Layout();
+        if (!impl_->Anchor(prefixStart)) { Hide(); return false; }
+    }
     return true;
 }

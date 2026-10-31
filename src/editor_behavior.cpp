@@ -99,10 +99,6 @@ bool EditorFrame::InsertBraceNewline() {
 
 void EditorFrame::OnEditorKeyDown(wxKeyEvent& event) {
     if (completion_ && completion_->KeyDown(event)) return;
-    if (editor_->AutoCompActive() && (event.GetKeyCode() == WXK_RETURN ||
-        event.GetKeyCode() == WXK_NUMPAD_ENTER || event.GetKeyCode() == WXK_TAB)) {
-        event.Skip(); return;
-    }
     if (event.ControlDown() && !event.AltDown() && !event.MetaDown()) {
         const int key = event.GetKeyCode();
         if (key == WXK_ADD || key == WXK_NUMPAD_ADD || key == '+' ||

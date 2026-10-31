@@ -138,8 +138,6 @@ EditorFrame::EditorFrame()
         if (completion_) completion_->CursorMoved();
         event.Skip();
     }, editor_->GetId());
-    Bind(wxEVT_STC_AUTOCOMP_SELECTION, [this](wxStyledTextEvent& event) { if (completion_) completion_->Selection(event); }, editor_->GetId());
-    Bind(wxEVT_STC_AUTOCOMP_CANCELLED, [this](wxStyledTextEvent& event) { if (completion_) completion_->Cancelled(); event.Skip(); }, editor_->GetId());
     Bind(wxEVT_STC_ZOOM, [this](wxStyledTextEvent& event) {
         CallAfter(&EditorFrame::UpdateLineNumberWidth);
         event.Skip();
