@@ -7,13 +7,17 @@
 #include <memory>
 #include "textmate_highlighter.h"
 
+class CompletionManager;
+
 class EditorFrame final : public wxFrame {
 public:
     EditorFrame();
+    ~EditorFrame() override;
 
 private:
     wxStyledTextCtrl* editor_ = nullptr;
     std::unique_ptr<TextMateHighlighter> highlighter_;
+    std::unique_ptr<CompletionManager> completion_;
     wxTimer syntaxWarmupTimer_;
     wxFont editorFont_;
     wxArrayString fontFamilies_;

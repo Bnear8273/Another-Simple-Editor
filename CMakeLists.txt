@@ -22,19 +22,27 @@ set_property(TARGET textmate PROPERTY JOB_POOL_COMPILE textmate_compile)
 target_include_directories(textmate PUBLIC vendor/textmate/src PRIVATE vendor/rapidjson/include)
 target_link_libraries(textmate PUBLIC onig)
 
+find_package(Threads REQUIRED)
 find_package(wxWidgets REQUIRED COMPONENTS core base stc)
 include(${wxWidgets_USE_FILE})
 
-add_executable(another-simple-editor
-    src/main.cpp
+set(EDITOR_SOURCES
     src/editor_frame.cpp
+    src/completion_manager.cpp
+    src/completion_popup.cpp
+    src/lsp_framing.cpp
+    src/lsp_protocol.cpp
+    src/lsp_transport.cpp
+    src/lsp_session.cpp
     src/editor_behavior.cpp
     src/editor_file.cpp
     src/editor_find.cpp
     src/editor_settings.cpp
     src/editor_theme.cpp
     src/textmate_highlighter.cpp)
-target_link_libraries(another-simple-editor PRIVATE ${wxWidgets_LIBRARIES} textmate)
+add_executable(another-simple-editor src/main.cpp ${EDITOR_SOURCES})
+target_include_directories(another-simple-editor PRIVATE vendor/rapidjson/include)
+target_link_libraries(another-simple-editor PRIVATE ${wxWidgets_LIBRARIES} textmate Threads::Threads)
 file(COPY "${CMAKE_CURRENT_SOURCE_DIR}/assets" DESTINATION "${CMAKE_CURRENT_BINARY_DIR}")
 install(DIRECTORY assets DESTINATION "${CMAKE_INSTALL_DATADIR}/another-simple-editor")
 install(FILES vendor/textmate/LICENSE vendor/oniguruma/COPYING vendor/rapidjson/LICENSE
@@ -82,3 +90,26 @@ else()
 endif()
 
 install(TARGETS another-simple-editor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
+
+if(BUILD_TESTING)
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        add_executable(lsp-session-test tests/lsp_session_test.cpp
+            src/lsp_session.cpp src/lsp_transport.cpp src/lsp_protocol.cpp src/lsp_framing.cpp)
+        target_include_directories(lsp-session-test PRIVATE vendor/rapidjson/include)
+        target_link_libraries(lsp-session-test PRIVATE ${wxWidgets_LIBRARIES} Threads::Threads)
+        add_test(NAME lsp-session COMMAND lsp-session-test
+            "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tests/lsp_completion_server.py")
+        set_tests_properties(lsp-session PROPERTIES TIMEOUT 30)
+    endif()
+endif()
+
+# Exercise real editor input and completion on a display (for example Xvfb).
+if(BUILD_TESTING AND TARGET PkgConfig::GTK_FONT_RENDERING)
+    add_executable(editor-completion-test tests/editor_completion_test.cpp ${EDITOR_SOURCES})
+    target_include_directories(editor-completion-test PRIVATE vendor/rapidjson/include)
+    target_link_libraries(editor-completion-test PRIVATE ${wxWidgets_LIBRARIES} textmate Threads::Threads PkgConfig::GTK_FONT_RENDERING)
+    add_test(NAME editor-completion COMMAND editor-completion-test)
+    add_test(NAME editor-completion-wayland-position COMMAND editor-completion-test wayland-position)
+    set_tests_properties(editor-completion editor-completion-wayland-position PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
+endif()

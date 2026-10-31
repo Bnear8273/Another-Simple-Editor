@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "completion_manager.h"
 
 
 wxChar EditorFrame::ClosingCharacter(wxChar opening) {
@@ -97,6 +98,11 @@ bool EditorFrame::InsertBraceNewline() {
 }
 
 void EditorFrame::OnEditorKeyDown(wxKeyEvent& event) {
+    if (completion_ && completion_->KeyDown(event)) return;
+    if (editor_->AutoCompActive() && (event.GetKeyCode() == WXK_RETURN ||
+        event.GetKeyCode() == WXK_NUMPAD_ENTER || event.GetKeyCode() == WXK_TAB)) {
+        event.Skip(); return;
+    }
     if (event.ControlDown() && !event.AltDown() && !event.MetaDown()) {
         const int key = event.GetKeyCode();
         if (key == WXK_ADD || key == WXK_NUMPAD_ADD || key == '+' ||
@@ -140,6 +146,7 @@ void EditorFrame::OnEditorKeyDown(wxKeyEvent& event) {
 }
 
 void EditorFrame::OnEditorChar(wxKeyEvent& event) {
+    if (completion_ && completion_->Character(event)) return;
     if (event.ControlDown() || event.AltDown() || event.MetaDown()) {
         event.Skip();
         return;
@@ -201,6 +208,7 @@ void EditorFrame::OnEditorModified(wxStyledTextEvent& event) {
     }
     if (type & (wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT)) {
         highlighter_->InvalidateFrom(event.GetPosition());
+        if (completion_ && !loading_) completion_->Modified(event);
     }
     if (type & (wxSTC_PERFORMED_UNDO | wxSTC_PERFORMED_REDO)) {
         previousEditWasWhitespace_ = false;

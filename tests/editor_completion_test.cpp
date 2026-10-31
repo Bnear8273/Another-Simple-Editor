@@ -1,0 +1,182 @@
+#include "../src/editor_frame.h"
+
+#include <wx/app.h>
+#include <wx/stc/stc.h>
+#include <wx/timer.h>
+#include <wx/uiaction.h>
+#include <gtk/gtk.h>
+#ifdef GDK_WINDOWING_WAYLAND
+#include <gdk/gdkwayland.h>
+#endif
+#include <cstring>
+#include <cstdio>
+#include <cstdlib>
+
+#if wxUSE_UIACTIONSIMULATOR
+namespace {
+bool waylandPositionTest = false;
+wxWindow* FindControl(wxWindow* parent, const wxClassInfo* type) {
+    if (parent->IsKindOf(type)) return parent;
+    for (auto* child : parent->GetChildren())
+        if (auto* found = FindControl(child, type)) return found;
+    return nullptr;
+}
+
+class EditorCompletionTest final : public wxApp {
+    EditorFrame* frame_ = nullptr;
+    wxStyledTextCtrl* editor_ = nullptr;
+    wxTimer timer_{this};
+    wxUIActionSimulator input_;
+    int phase_ = 0, ticks_ = 0, total_ = 0, result_ = 1;
+    bool popupBeforeEnter_ = false;
+
+    void Finish(int result, const char* message) {
+        result_ = result;
+        std::fprintf(stderr, "%s\n", message);
+        timer_.Stop();
+        ExitMainLoop();
+    }
+    void Tick(wxTimerEvent&) {
+        ++ticks_; ++total_;
+        if (total_ > 150) { Finish(1, "FAIL: editor interaction timed out"); return; }
+        switch (phase_) {
+        case 0:
+            if (frame_->GetStatusBar()->GetStatusText(1) != "clangd ready") {
+                if (ticks_ > 100) Finish(77, "SKIP: clangd completion is unavailable or disabled");
+                return;
+            }
+            if (waylandPositionTest) {
+                editor_->SetText("int main () {\n    ret\n}");
+                editor_->GotoPos(editor_->PositionFromLine(1) + 7);
+                editor_->SetFocus();
+                phase_ = 4; ticks_ = 0;
+                return;
+            }
+            editor_->SetText("int main () ");
+            editor_->GotoPos(editor_->GetTextLength());
+            editor_->SetFocus();
+            phase_ = 1; ticks_ = 0;
+            break;
+        case 1:
+            if (ticks_ < 3) return;
+            if (!input_.Char('[', wxMOD_SHIFT)) { Finish(1, "FAIL: could not type opening brace"); return; }
+            phase_ = 2; ticks_ = 0;
+            break;
+        case 2:
+            if (ticks_ < 25) return;
+            if (editor_->GetText() != "int main () {}") { Finish(1, "FAIL: brace pair was not inserted"); return; }
+            popupBeforeEnter_ = editor_->AutoCompActive();
+            if (!input_.Char(WXK_RETURN)) { Finish(1, "FAIL: could not type Enter"); return; }
+            phase_ = 3; ticks_ = 0;
+            break;
+        case 4: {
+            if (ticks_ < 10) return;
+            if (!editor_->AutoCompActive()) {
+                if (ticks_ > 60) Finish(1, "FAIL: no completion list for ret");
+                return;
+            }
+            GtkWidget* frameWidget = GTK_WIDGET(frame_->GetHandle());
+            GtkWidget* editorWidget = GTK_WIDGET(editor_->GetHandle());
+            gint editorX = 0, editorY = 0;
+            if (!GTK_IS_WINDOW(frameWidget) ||
+                !gtk_widget_translate_coordinates(editorWidget, frameWidget, 0, 0, &editorX, &editorY)) {
+                Finish(1, "FAIL: unable to inspect native editor window"); return;
+            }
+            const wxSize editorSize = editor_->GetClientSize();
+            GList* windows = gtk_window_list_toplevels();
+            bool found = false, intersects = false;
+            int popupX = 0, popupY = 0;
+            for (GList* item = windows; item; item = item->next) {
+                auto* widget = GTK_WIDGET(item->data);
+                if (!GTK_IS_WINDOW(widget) || gtk_window_get_window_type(GTK_WINDOW(widget)) != GTK_WINDOW_POPUP ||
+                    gtk_window_get_transient_for(GTK_WINDOW(widget)) != GTK_WINDOW(frameWidget) ||
+                    !gtk_widget_get_mapped(widget)) continue;
+                GdkWindow* window = gtk_widget_get_window(widget);
+                if (!window) continue;
+                int width = 0, height = 0;
+                gdk_window_get_geometry(window, &popupX, &popupY, &width, &height);
+                found = true;
+                intersects = popupX < editorX + editorSize.x && popupX + width > editorX &&
+                             popupY < editorY + editorSize.y && popupY + height > editorY;
+                if (intersects) break;
+            }
+            g_list_free(windows);
+            if (!found) { Finish(1, "FAIL: native completion popup is not mapped"); return; }
+            if (!intersects) {
+                std::fprintf(stderr, "FAIL: completion popup (%d,%d) is outside the editor (%d,%d %dx%d)\n",
+                    popupX, popupY, editorX, editorY, editorSize.x, editorSize.y);
+                Finish(1, "FAIL: completion popup is not visible near the editor");
+            } else Finish(0, "PASS: Wayland completion popup is positioned over the editor");
+            break;
+        }
+        case 3: {
+            if (ticks_ < 5) return;
+            wxString actual = editor_->GetText();
+            actual.Replace("\r\n", "\n");
+            if (actual != "int main () {\n    \n}" || popupBeforeEnter_) {
+                std::fprintf(stderr, "FAIL: Enter after paired brace: popup=%d, text=[%s]\n", popupBeforeEnter_, actual.utf8_str().data());
+                Finish(1, "FAIL: expected an indented newline inside the braces");
+            } else {
+                if (!input_.Text("ret")) { Finish(1, "FAIL: could not type completion prefix"); return; }
+                phase_ = 5; ticks_ = 0;
+            }
+            break;
+        }
+        case 5:
+            if (ticks_ < 10) return;
+            if (!editor_->AutoCompActive()) {
+                if (ticks_ > 60) Finish(1, "FAIL: no completion list after typing ret");
+                return;
+            }
+            editor_->SetFocus();
+            if (!input_.Char(WXK_RETURN)) { Finish(1, "FAIL: could not accept completion"); return; }
+            phase_ = 6; ticks_ = 0;
+            break;
+        case 6:
+            if (ticks_ < 5) return;
+            if (!editor_->GetText().Contains("return")) {
+                std::fprintf(stderr, "Actual text: %s\n", editor_->GetText().utf8_str().data());
+                Finish(1, "FAIL: Enter did not insert the selected completion");
+            }
+            else Finish(0, "PASS: brace newline and visible completion selection");
+            break;
+        }
+    }
+public:
+    bool OnInit() override {
+        wxLog::SetActiveTarget(new wxLogStderr);
+        bool wayland = false;
+#ifdef GDK_WINDOWING_WAYLAND
+        wayland = GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default());
+#endif
+        if (waylandPositionTest != wayland) {
+            result_ = 77; CallAfter([this] { ExitMainLoop(); }); return true;
+        }
+        frame_ = new EditorFrame;
+        editor_ = wxDynamicCast(FindControl(frame_, wxCLASSINFO(wxStyledTextCtrl)), wxStyledTextCtrl);
+        auto* choice = wxDynamicCast(FindControl(frame_, wxCLASSINFO(wxChoice)), wxChoice);
+        if (!editor_ || !choice) return false;
+        frame_->Show();
+        choice->SetSelection(2);
+        wxCommandEvent event(wxEVT_CHOICE, choice->GetId());
+        event.SetEventObject(choice);
+        choice->GetEventHandler()->ProcessEvent(event);
+        Bind(wxEVT_TIMER, &EditorCompletionTest::Tick, this, timer_.GetId());
+        timer_.Start(100);
+        return true;
+    }
+    int OnRun() override { wxApp::OnRun(); return result_; }
+};
+}
+wxIMPLEMENT_APP_NO_MAIN(EditorCompletionTest);
+int main(int argc, char** argv) {
+#ifdef __WXGTK__
+    if (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) return 77;
+#endif
+    waylandPositionTest = argc > 1 && std::strcmp(argv[1], "wayland-position") == 0;
+    int appArgc = 1;
+    return wxEntry(appArgc, argv);
+}
+#else
+int main() { return 77; }
+#endif

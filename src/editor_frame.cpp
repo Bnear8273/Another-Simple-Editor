@@ -1,5 +1,6 @@
 #include "editor_frame.h"
 #include "editor_theme.h"
+#include "completion_manager.h"
 
 #include <wx/filename.h>
 #include <wx/settings.h>
@@ -15,6 +16,7 @@ constexpr int ID_FIND = wxID_HIGHEST + 6;
 constexpr int ID_FIND_NEXT = wxID_HIGHEST + 7;
 constexpr int ID_FIND_PREVIOUS = wxID_HIGHEST + 8;
 constexpr int ID_EDITOR_SETTINGS = wxID_HIGHEST + 9;
+constexpr int ID_COMPLETION_SETTINGS = wxID_HIGHEST + 10;
 struct LanguageOption {
     SyntaxLanguage id;
     wxString label;
@@ -68,6 +70,7 @@ EditorFrame::EditorFrame()
 
     auto* settingsMenu = new wxMenu;
     settingsMenu->Append(ID_EDITOR_SETTINGS, _("Editor Settings..."));
+    settingsMenu->Append(ID_COMPLETION_SETTINGS, _("Language and Completion Settings..."));
     menuBar->Append(settingsMenu, _("Settings"));
     SetMenuBar(menuBar);
 
@@ -83,9 +86,9 @@ EditorFrame::EditorFrame()
     const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
     TextMateHighlighter::Preload(ResolveEditorTheme(themeId_, systemDark).textMateFile);
 
-    auto* statusBar = CreateStatusBar(3);
-    const int statusWidths[] = {-1, FromDIP(112), FromDIP(170)};
-    SetStatusWidths(3, statusWidths);
+    auto* statusBar = CreateStatusBar(4);
+    const int statusWidths[] = {-1, 0, FromDIP(112), FromDIP(170)};
+    SetStatusWidths(4, statusWidths);
     documentStatusLabel_ = new wxStaticText(statusBar, wxID_ANY, wxEmptyString,
         wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
     wxArrayString languageLabels;
@@ -112,6 +115,7 @@ EditorFrame::EditorFrame()
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { FindText(true); }, ID_FIND_NEXT);
     Bind(wxEVT_MENU, [this](wxCommandEvent&) { FindText(false); }, ID_FIND_PREVIOUS);
     Bind(wxEVT_MENU, &EditorFrame::OnEditorSettings, this, ID_EDITOR_SETTINGS);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { completion_->Settings(); }, ID_COMPLETION_SETTINGS);
     Bind(wxEVT_CHOICE, &EditorFrame::OnLanguageChoice, this, languageChoice_->GetId());
     Bind(wxEVT_TIMER, &EditorFrame::OnSyntaxWarmupTimer, this, syntaxWarmupTimer_.GetId());
     Bind(wxEVT_FIND, &EditorFrame::OnFindDialogSearch, this);
@@ -131,8 +135,11 @@ EditorFrame::EditorFrame()
     }, editor_->GetId());
     Bind(wxEVT_STC_UPDATEUI, [this](wxStyledTextEvent& event) {
         UpdateCursorPosition();
+        if (completion_) completion_->CursorMoved();
         event.Skip();
     }, editor_->GetId());
+    Bind(wxEVT_STC_AUTOCOMP_SELECTION, [this](wxStyledTextEvent& event) { if (completion_) completion_->Selection(event); }, editor_->GetId());
+    Bind(wxEVT_STC_AUTOCOMP_CANCELLED, [this](wxStyledTextEvent& event) { if (completion_) completion_->Cancelled(); event.Skip(); }, editor_->GetId());
     Bind(wxEVT_STC_ZOOM, [this](wxStyledTextEvent& event) {
         CallAfter(&EditorFrame::UpdateLineNumberWidth);
         event.Skip();
@@ -146,8 +153,11 @@ EditorFrame::EditorFrame()
     });
     Bind(wxEVT_CLOSE_WINDOW, &EditorFrame::OnClose, this);
 
+    completion_ = std::make_unique<CompletionManager>(this, editor_);
     UpdateTitle();
 }
+
+EditorFrame::~EditorFrame() = default;
 
 void EditorFrame::OnSavePointChanged(wxStyledTextEvent&) {
     if (!loading_) {
@@ -162,6 +172,7 @@ void EditorFrame::UpdateSyntaxLanguage(const wxString& path) {
         SetSyntaxLanguage(DetectSyntaxLanguage(path), false);
     }
     ApplySyntaxHighlighting();
+    if (completion_) completion_->SetDocument(syntaxLanguage_, filePath_);
 }
 
 void EditorFrame::ApplySyntaxHighlighting() {
@@ -194,6 +205,7 @@ void EditorFrame::OnLanguageChoice(wxCommandEvent&) {
     if (selection < 0 || static_cast<size_t>(selection) >= LanguageOptions().size()) return;
     SetSyntaxLanguage(LanguageOptions()[selection].id, true);
     ApplySyntaxHighlighting();
+    if (completion_) completion_->SetDocument(syntaxLanguage_, filePath_);
 }
 
 void EditorFrame::SetSyntaxLanguage(SyntaxLanguage language, bool manual) {
@@ -218,7 +230,7 @@ void EditorFrame::UpdateLanguageChoice() {
 
 void EditorFrame::UpdateLanguageChoicePosition() {
     wxRect field;
-    if (GetStatusBar() && languageChoice_ && GetStatusBar()->GetFieldRect(1, field)) {
+    if (GetStatusBar() && languageChoice_ && GetStatusBar()->GetFieldRect(2, field)) {
         field.Deflate(FromDIP(2), 0);
         const int height = std::min(languageChoice_->GetBestSize().GetHeight(), field.height);
         field.y += (field.height - height) / 2;
@@ -255,7 +267,7 @@ void EditorFrame::UpdateLineNumberWidth() {
 void EditorFrame::UpdateCursorPosition() {
     SetStatusText(wxString::Format(
         _("Line %d, Column %d"), editor_->GetCurrentLine() + 1,
-        editor_->GetColumn(editor_->GetCurrentPos()) + 1), 2);
+        editor_->GetColumn(editor_->GetCurrentPos()) + 1), 3);
 }
 
 void EditorFrame::UpdateTitle() {

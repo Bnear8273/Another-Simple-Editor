@@ -173,3 +173,114 @@ msgstr "保存失败"
 #, c-format
 msgid "Saved %s"
 msgstr "已保存 %s"
+
+msgid "clangd starting"
+msgstr "clangd 启动中"
+
+msgid "Compiler unavailable"
+msgstr "编译器不可用"
+
+msgid "clangd ready"
+msgstr "clangd 就绪"
+
+msgid "clangd unavailable"
+msgstr "clangd 不可用"
+
+msgid "Language and Completion Settings"
+msgstr "语言与补全设置"
+
+msgid "Language and Completion Settings..."
+msgstr "语言与补全设置..."
+
+msgid "Completion mode"
+msgstr "补全模式"
+
+msgid "clangd completion"
+msgstr "clangd 补全"
+
+msgid "Keyword completion"
+msgstr "关键词补全"
+
+msgid "No completion"
+msgstr "不补全"
+
+msgid "clangd path (empty: automatic)"
+msgstr "clangd 路径（留空为自动）"
+
+msgid "C compiler (empty: automatic)"
+msgstr "C 编译器（留空为自动）"
+
+msgid "C standard (empty: automatic)"
+msgstr "C 标准（留空为自动）"
+
+msgid "C arguments (one per line)"
+msgstr "C 参数（每行一项）"
+
+msgid "C++ compiler (empty: automatic)"
+msgstr "C++ 编译器（留空为自动）"
+
+msgid "C++ standard (empty: automatic)"
+msgstr "C++ 标准（留空为自动）"
+
+msgid "C++ arguments (one per line)"
+msgstr "C++ 参数（每行一项）"
+
+msgid "Automatically add headers"
+msgstr "自动添加头文件"
+
+msgid "Method"
+msgstr "方法"
+
+msgid "Function"
+msgstr "函数"
+
+msgid "Constructor"
+msgstr "构造函数"
+
+msgid "Field"
+msgstr "字段"
+
+msgid "Variable"
+msgstr "变量"
+
+msgid "Class"
+msgstr "类"
+
+msgid "Interface"
+msgstr "接口"
+
+msgid "Module"
+msgstr "模块"
+
+msgid "Property"
+msgstr "属性"
+
+msgid "Value"
+msgstr "值"
+
+msgid "Enum"
+msgstr "枚举"
+
+msgid "Keyword"
+msgstr "关键词"
+
+msgid "Snippet"
+msgstr "代码片段"
+
+msgid "Folder"
+msgstr "文件夹"
+
+msgid "Enum member"
+msgstr "枚举成员"
+
+msgid "Constant"
+msgstr "常量"
+
+msgid "Struct"
+msgstr "结构体"
+
+msgid "Operator"
+msgstr "运算符"
+
+msgid "Type parameter"
+msgstr "类型参数"
