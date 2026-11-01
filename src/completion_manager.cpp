@@ -5,6 +5,8 @@
 
 #include <wx/config.h>
 #include <wx/file.h>
+#include <wx/filedlg.h>
+#include <wx/notebook.h>
 #include <wx/display.h>
 #include <wx/scrolwin.h>
 #include <wx/filefn.h>
@@ -181,7 +183,7 @@ void CompletionManager::Start() {
         if (language_ == SyntaxLanguage::C) {
             for (const auto* name : {"c23", "c2x", "c17", "c11", "c99", "c90"}) probeStandards_.Add(wxString::FromUTF8(name));
         } else {
-            for (const auto* name : {"c++23", "c++2b", "c++20", "c++2a", "c++17", "c++14", "c++11", "c++98"}) probeStandards_.Add(wxString::FromUTF8(name));
+            for (const auto* name : {"c++26", "c++2c", "c++23", "c++2b", "c++20", "c++2a", "c++17", "c++14", "c++11", "c++98"}) probeStandards_.Add(wxString::FromUTF8(name));
         }
         probeFile_ = wxFileName(tmp, language_ == SyntaxLanguage::C ? wxS("probe.c") : wxS("probe.cpp")).GetFullPath();
         wxFile probeFile(probeFile_, wxFile::write);
@@ -550,7 +552,8 @@ void CompletionManager::Settings() {
     wxDialog dialog(frame_, wxID_ANY, _("Language and Completion Settings"), wxDefaultPosition,
                     wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
     auto* outer = new wxBoxSizer(wxVERTICAL);
-    auto* scroll = new wxScrolledWindow(&dialog, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL);
+    auto* notebook = new wxNotebook(&dialog, wxID_ANY);
+    auto* scroll = new wxScrolledWindow(notebook, wxID_ANY, wxDefaultPosition, wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL);
     scroll->SetScrollRate(0, frame_->FromDIP(12));
     auto* grid = new wxFlexGridSizer(2, frame_->FromDIP(8), frame_->FromDIP(10)); grid->AddGrowableCol(1, 1);
     auto addText = [&](const wxString& label, const wxString& value, long style = 0) {
@@ -562,13 +565,46 @@ void CompletionManager::Settings() {
     grid->Add(new wxStaticText(scroll, wxID_ANY, _("Completion mode")), 0, wxALIGN_CENTER_VERTICAL);
     wxArrayString modes; modes.Add(_("clangd completion")); modes.Add(_("Keyword completion")); modes.Add(_("No completion"));
     auto* mode = new wxChoice(scroll, wxID_ANY, wxDefaultPosition, wxDefaultSize, modes); mode->SetSelection(mode_); grid->Add(mode, 0, wxEXPAND);
+    auto addStandard = [&](const wxString& label, const wxString& value,
+                           std::initializer_list<const char*> standards) {
+        grid->Add(new wxStaticText(scroll, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+        auto* choice = new wxChoice(scroll, wxID_ANY);
+        choice->Append(_("Automatic (highest supported)"));
+        for (const char* standard : standards) choice->Append(wxString::FromUTF8(standard));
+        wxString current = value;
+        current.Trim().Trim(false);
+        int selection = current.empty() ? 0 : choice->FindString(current);
+        if (selection == wxNOT_FOUND) {
+            choice->Append(current);
+            selection = static_cast<int>(choice->GetCount()) - 1;
+        }
+        choice->SetSelection(selection);
+        grid->Add(choice, 0, wxEXPAND);
+        return choice;
+    };
+    auto addCompiler = [&](const wxString& label, const wxString& value, const wxString& example) {
+        grid->Add(new wxStaticText(scroll, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
+        auto* row = new wxBoxSizer(wxHORIZONTAL);
+        auto* control = new wxTextCtrl(scroll, wxID_ANY, value);
+        control->SetHint(example);
+        control->SetToolTip(_("Leave empty for automatic detection, or enter an executable name in PATH or its full path."));
+        auto* browse = new wxButton(scroll, wxID_ANY, _("Browse..."));
+        browse->Bind(wxEVT_BUTTON, [&, control](wxCommandEvent&) {
+            wxFileDialog picker(&dialog, _("Choose compiler executable"), wxEmptyString,
+                                wxEmptyString, wxFileSelectorDefaultWildcardStr,
+                                wxFD_OPEN | wxFD_FILE_MUST_EXIST);
+            if (picker.ShowModal() == wxID_OK) control->SetValue(picker.GetPath());
+        });
+        row->Add(control, 1, wxEXPAND | wxRIGHT, frame_->FromDIP(8));
+        row->Add(browse, 0);
+        auto* field = new wxBoxSizer(wxVERTICAL);
+        field->Add(row, 0, wxEXPAND);
+        auto* hint = new wxStaticText(scroll, wxID_ANY, example);
+        field->Add(hint, 0, wxTOP | wxEXPAND, frame_->FromDIP(4));
+        grid->Add(field, 1, wxEXPAND);
+        return control;
+    };
     auto* clangd = addText(_("clangd path (empty: automatic)"), clangd_);
-    auto* compilerC = addText(_("C compiler (empty: automatic)"), compilerC_);
-    auto* standardC = addText(_("C standard (empty: automatic)"), standardC_);
-    auto* flagsC = addText(_("C arguments (one per line)"), flagsC_, wxTE_MULTILINE);
-    auto* compilerCpp = addText(_("C++ compiler (empty: automatic)"), compilerCpp_);
-    auto* standardCpp = addText(_("C++ standard (empty: automatic)"), standardCpp_);
-    auto* flagsCpp = addText(_("C++ arguments (one per line)"), flagsCpp_, wxTE_MULTILINE);
     grid->Add(new wxStaticText(scroll, wxID_ANY, _("Automatically add headers")), 0, wxALIGN_CENTER_VERTICAL);
     auto* includes = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); includes->SetValue(addIncludes_); grid->Add(includes, 0, wxALIGN_CENTER_VERTICAL);
     grid->Add(new wxStaticText(scroll, wxID_ANY, _("Match at word starts")), 0, wxALIGN_CENTER_VERTICAL);
@@ -579,13 +615,42 @@ void CompletionManager::Settings() {
     auto* comments = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); comments->SetValue(suggestInComments_); grid->Add(comments, 0, wxALIGN_CENTER_VERTICAL);
     grid->Add(new wxStaticText(scroll, wxID_ANY, _("Suggest while typing in strings")), 0, wxALIGN_CENTER_VERTICAL);
     auto* strings = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); strings->SetValue(suggestInStrings_); grid->Add(strings, 0, wxALIGN_CENTER_VERTICAL);
-    scroll->SetSizer(grid);
-    outer->Add(scroll, 1, wxEXPAND | wxALL, frame_->FromDIP(12));
+    auto finishPage = [&](const wxString& label) {
+        auto* pageSizer = new wxBoxSizer(wxVERTICAL);
+        pageSizer->Add(grid, 0, wxALL | wxEXPAND, frame_->FromDIP(12));
+        scroll->SetSizer(pageSizer);
+        notebook->AddPage(scroll, label);
+    };
+    auto startPage = [&]() {
+        scroll = new wxScrolledWindow(notebook, wxID_ANY, wxDefaultPosition, wxDefaultSize,
+                                      wxVSCROLL | wxTAB_TRAVERSAL);
+        scroll->SetScrollRate(0, frame_->FromDIP(12));
+        grid = new wxFlexGridSizer(2, frame_->FromDIP(8), frame_->FromDIP(10));
+        grid->AddGrowableCol(1, 1);
+    };
+    finishPage(_("General"));
+    startPage();
+    auto* compilerC = addCompiler(_("C compiler"), compilerC_, _("Automatic, e.g. gcc or clang, or full path"));
+    auto* standardC = addStandard(_("C standard"), standardC_,
+        {"c23", "c2x", "c17", "c18", "c11", "c99", "c90", "c89"});
+    auto* flagsC = addText(_("C arguments (one per line)"), flagsC_, wxTE_MULTILINE);
+    finishPage(wxS("C"));
+    startPage();
+    auto* compilerCpp = addCompiler(_("C++ compiler"), compilerCpp_, _("Automatic, e.g. g++ or clang++, or full path"));
+    auto* standardCpp = addStandard(_("C++ standard"), standardCpp_,
+        {"c++26", "c++2c", "c++23", "c++2b", "c++20", "c++2a", "c++17", "c++14", "c++11", "c++03", "c++98"});
+    auto* flagsCpp = addText(_("C++ arguments (one per line)"), flagsCpp_, wxTE_MULTILINE);
+    finishPage(wxS("C++"));
+    notebook->Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, [notebook](wxBookCtrlEvent& event) {
+        notebook->SetFocus();
+        event.Skip();
+    });
+    outer->Add(notebook, 1, wxEXPAND | wxALL, frame_->FromDIP(12));
     outer->Add(new wxStaticLine(&dialog), 0, wxEXPAND | wxLEFT | wxRIGHT, frame_->FromDIP(12));
     outer->Add(dialog.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL, frame_->FromDIP(12));
     dialog.SetSizer(outer);
     dialog.SetMinSize(frame_->FromDIP(wxSize(420, 320)));
-    wxSize size = frame_->FromDIP(wxSize(650, 680));
+    wxSize size = frame_->FromDIP(wxSize(650, 460));
     const int display = wxDisplay::GetFromWindow(frame_);
     if (display != wxNOT_FOUND) {
         const wxSize available = wxDisplay(display).GetClientArea().GetSize();
@@ -594,7 +659,9 @@ void CompletionManager::Settings() {
     dialog.SetSize(size); dialog.CentreOnParent();
     if (dialog.ShowModal() != wxID_OK) return;
     mode_ = mode->GetSelection(); clangd_ = clangd->GetValue(); compilerC_ = compilerC->GetValue();
-    compilerCpp_ = compilerCpp->GetValue(); standardC_ = standardC->GetValue(); standardCpp_ = standardCpp->GetValue();
+    compilerCpp_ = compilerCpp->GetValue();
+    standardC_ = standardC->GetSelection() == 0 ? wxString() : standardC->GetStringSelection();
+    standardCpp_ = standardCpp->GetSelection() == 0 ? wxString() : standardCpp->GetStringSelection();
     flagsC_ = flagsC->GetValue(); flagsCpp_ = flagsCpp->GetValue(); addIncludes_ = includes->GetValue();
     filterOptions_.wordStartOnly = wordStarts->GetValue(); filterOptions_.allowTypos = typos->GetValue();
     suggestInComments_ = comments->GetValue(); suggestInStrings_ = strings->GetValue(); Save();

@@ -201,6 +201,9 @@ msgstr "语言与补全设置"
 msgid "Language and Completion Settings..."
 msgstr "语言与补全设置..."
 
+msgid "General"
+msgstr "通用"
+
 msgid "Completion mode"
 msgstr "补全模式"
 
@@ -216,20 +219,38 @@ msgstr "不补全"
 msgid "clangd path (empty: automatic)"
 msgstr "clangd 路径（留空为自动）"
 
-msgid "C compiler (empty: automatic)"
-msgstr "C 编译器（留空为自动）"
+msgid "C compiler"
+msgstr "C 编译器"
 
-msgid "C standard (empty: automatic)"
-msgstr "C 标准（留空为自动）"
+msgid "C++ compiler"
+msgstr "C++ 编译器"
+
+msgid "Automatic, e.g. gcc or clang, or full path"
+msgstr "自动，例如 gcc 或 clang，或输入完整路径"
+
+msgid "Automatic, e.g. g++ or clang++, or full path"
+msgstr "自动，例如 g++ 或 clang++，或输入完整路径"
+
+msgid "Leave empty for automatic detection, or enter an executable name in PATH or its full path."
+msgstr "留空自动探测，或输入 PATH 中的可执行文件名或完整路径。"
+
+msgid "Browse..."
+msgstr "浏览..."
+
+msgid "Choose compiler executable"
+msgstr "选择编译器可执行文件"
+
+msgid "C standard"
+msgstr "C 标准"
+
+msgid "Automatic (highest supported)"
+msgstr "自动（支持的最高版本）"
 
 msgid "C arguments (one per line)"
 msgstr "C 参数（每行一项）"
 
-msgid "C++ compiler (empty: automatic)"
-msgstr "C++ 编译器（留空为自动）"
-
-msgid "C++ standard (empty: automatic)"
-msgstr "C++ 标准（留空为自动）"
+msgid "C++ standard"
+msgstr "C++ 标准"
 
 msgid "C++ arguments (one per line)"
 msgstr "C++ 参数（每行一项）"
