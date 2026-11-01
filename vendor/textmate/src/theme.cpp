@@ -590,27 +590,21 @@ StyleAttributes* Theme::match(ScopeStack* scopePath) {
     const ScopeName& scopeName = scopePath->scopeName;
     std::vector<ThemeTrieElementRule*> matchingTrieElements = _cachedMatchRoot->get(scopeName);
 
-    // Find the effective rule
-    ThemeTrieElementRule* effectiveRule = nullptr;
-    // Find the most specific matching rule
-    // Rules are returned in order from root (least specific) to deepest (most specific)
-    // We want the last/deepest match, so don't break - keep iterating
+    // More specific rules override only the attributes they define. Trie
+    // nodes without a rule must not discard a parent scope's colour.
+    int fontStyle = static_cast<int>(FontStyle::NotSet);
+    int foreground = 0;
+    int background = 0;
+    bool matched = false;
     for (auto* rule : matchingTrieElements) {
-        if (_scopePathMatchesParentScopes(scopePath->parent, rule->parentScopes)) {
-            effectiveRule = rule;
-            // Continue to find more specific matches (deeper in the trie)
-        }
+        if (!_scopePathMatchesParentScopes(scopePath->parent, rule->parentScopes)) continue;
+        if (rule->fontStyle != static_cast<int>(FontStyle::NotSet)) fontStyle = rule->fontStyle;
+        if (rule->foreground != 0) foreground = rule->foreground;
+        if (rule->background != 0) background = rule->background;
+        matched = true;
     }
-
-    if (!effectiveRule) {
-        return nullptr;
-    }
-
-    return new StyleAttributes(
-        effectiveRule->fontStyle,
-        effectiveRule->foreground,
-        effectiveRule->background
-    );
+    if (!matched) return nullptr;
+    return new StyleAttributes(fontStyle, foreground, background);
 }
 
 } // namespace tml

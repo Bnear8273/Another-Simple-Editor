@@ -33,7 +33,7 @@ wxString AssetRoot() {
         executableDir + wxS("/../share/another-simple-editor/assets")
     };
     for (const auto& candidate : candidates) {
-        if (wxFileExists(candidate + wxS("/grammars/c.tmLanguage.json")))
+        if (wxFileExists(candidate + wxS("/themes/2026-dark-combined.json")))
             return candidate;
     }
     return candidates[0];
@@ -107,6 +107,7 @@ std::shared_ptr<PreparedTheme> BuildPrepared(const wxString& themeFile) {
 
     const std::map<std::string, wxString> files = {
         {"source.c", wxS("c.tmLanguage.json")},
+        {"source.rust", wxS("rust.tmLanguage.json")},
         {"source.cpp", wxS("cpp.tmLanguage.json")},
         {"source.cpp.embedded.macro", wxS("cpp.embedded.macro.tmLanguage.json")},
         {"source.c.platform", wxS("platform.tmLanguage.json")}
@@ -126,13 +127,19 @@ std::shared_ptr<PreparedTheme> BuildPrepared(const wxString& themeFile) {
         return grammar.get();
     };
     prepared->registry = std::make_unique<tml::Registry>(options);
-    prepared->grammars["source.c"] = prepared->registry->loadGrammar("source.c");
-    prepared->grammars["source.cpp"] = prepared->registry->loadGrammar("source.cpp");
-    if (!prepared->grammars["source.c"] || !prepared->grammars["source.cpp"])
-        throw std::runtime_error("Cannot load TextMate grammar");
-    // Loading a grammar does not compile its rules until the first tokenization.
-    // Do that work before publishing the cache to the UI thread.
-    WarmGrammar(prepared->grammars["source.c"], {
+    // Prepare each language independently so an unavailable or invalid
+    // grammar only activates that language's built-in lexer.
+    auto prepareGrammar = [&](const char* scope, const std::vector<std::string>& lines) {
+        try {
+            auto* grammar = prepared->registry->loadGrammar(scope);
+            if (!grammar) return;
+            WarmGrammar(grammar, lines);
+            prepared->grammars.emplace(scope, grammar);
+        } catch (...) {
+            // The language falls back to its built-in lexer in SetLanguage.
+        }
+    };
+    prepareGrammar("source.c", {
         "#include <stdio.h>",
         "int main(void) {",
         "    int value = 42; // sample",
@@ -140,13 +147,20 @@ std::shared_ptr<PreparedTheme> BuildPrepared(const wxString& themeFile) {
         "    return 0;",
         "}"
     });
-    WarmGrammar(prepared->grammars["source.cpp"], {
+    prepareGrammar("source.cpp", {
         "#include <iostream>",
         "int main() {",
         "    int a, b; // sample",
         "    std::cin >> a >> b;",
         "    std::cout << a + b << std::endl;",
         "    return 0;",
+        "}"
+    });
+    prepareGrammar("source.rust", {
+        "use std::io;",
+        "fn main() {",
+        "    let value: i32 = 42; // sample",
+        "    println!(\"value: {}\", value);",
         "}"
     });
     prepared->colors = prepared->registry->getColorMap();
@@ -264,13 +278,38 @@ bool TextMateHighlighter::SetLanguage(SyntaxLanguage language,
         impl_->editor->SetLexer(wxSTC_LEX_NULL);
         return false;
     }
-    if (prepared) {
+    const char* scope = language == SyntaxLanguage::C ? "source.c" :
+                        language == SyntaxLanguage::Cpp ? "source.cpp" : "source.rust";
+    if (prepared && prepared->grammars.count(scope) && prepared->grammars.at(scope)) {
         impl_->prepared = std::move(prepared);
-        impl_->grammar = impl_->prepared->grammars[language == SyntaxLanguage::C ? "source.c" : "source.cpp"];
+        impl_->grammar = impl_->prepared->grammars.at(scope);
         impl_->colors = impl_->prepared->colors;
         impl_->editor->SetLexer(wxSTC_LEX_CONTAINER);
         impl_->editor->Colourise(0, -1);
         return true;
+    }
+
+    if (language == SyntaxLanguage::Rust) {
+        impl_->editor->SetLexer(wxSTC_LEX_RUST);
+        impl_->editor->SetKeyWords(0, wxS(
+            "as async await break const continue crate dyn else enum extern false fn for "
+            "if impl in let loop match mod move mut pub ref return self Self static struct "
+            "super trait true type unsafe use where while abstract become box do final macro "
+            "override priv try typeof unsized virtual yield"));
+        const wxColour keyword = dark ? wxColour(255, 123, 114) : wxColour(175, 45, 40);
+        const wxColour comment = dark ? wxColour(139, 148, 158) : wxColour(95, 105, 115);
+        const wxColour string = dark ? wxColour(165, 214, 255) : wxColour(0, 95, 145);
+        impl_->editor->StyleSetForeground(wxSTC_RUST_WORD, keyword);
+        for (int style : {wxSTC_RUST_COMMENTBLOCK, wxSTC_RUST_COMMENTLINE,
+                          wxSTC_RUST_COMMENTBLOCKDOC, wxSTC_RUST_COMMENTLINEDOC})
+            impl_->editor->StyleSetForeground(style, comment);
+        for (int style : {wxSTC_RUST_STRING, wxSTC_RUST_STRINGR, wxSTC_RUST_CHARACTER,
+                          wxSTC_RUST_BYTESTRING, wxSTC_RUST_BYTESTRINGR, wxSTC_RUST_BYTECHARACTER})
+            impl_->editor->StyleSetForeground(style, string);
+        impl_->editor->StyleSetForeground(wxSTC_RUST_NUMBER,
+            dark ? wxColour(121, 192, 255) : wxColour(0, 88, 150));
+        impl_->editor->Colourise(0, -1);
+        return false;
     }
 
     {

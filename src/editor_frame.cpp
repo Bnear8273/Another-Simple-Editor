@@ -29,7 +29,8 @@ const std::vector<LanguageOption>& LanguageOptions() {
         {SyntaxLanguage::C, wxS("C"), {wxS("c")}},
         {SyntaxLanguage::Cpp, wxS("C++"),
          {wxS("h"), wxS("cc"), wxS("hh"), wxS("cpp"), wxS("hpp"),
-          wxS("cxx"), wxS("hxx"), wxS("c++"), wxS("h++")}}
+          wxS("cxx"), wxS("hxx"), wxS("c++"), wxS("h++")}},
+        {SyntaxLanguage::Rust, wxS("Rust"), {wxS("rs")}}
     };
     return options;
 }
