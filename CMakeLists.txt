@@ -94,6 +94,10 @@ endif()
 install(TARGETS another-simple-editor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(BUILD_TESTING)
+    add_executable(rust-highlighting-test tests/rust_highlighting_test.cpp)
+    target_link_libraries(rust-highlighting-test PRIVATE textmate)
+    add_test(NAME rust-highlighting COMMAND rust-highlighting-test
+             "${CMAKE_CURRENT_SOURCE_DIR}/assets/grammars/rust.tmLanguage.json")
     add_executable(snippet-test tests/snippet_test.cpp src/snippet.cpp)
     add_test(NAME snippet COMMAND snippet-test)
     add_executable(completion-filter-test tests/completion_filter_test.cpp src/completion_filter.cpp src/lsp_protocol.cpp)
