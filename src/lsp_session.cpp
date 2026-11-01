@@ -120,6 +120,7 @@ void Session::Poll() {
                 if (items.empty() && completionNeedsAnalysis_) {
                     retryVersion_ = version_;
                     retryOffset_ = completionOffset_;
+                    retryKind_ = completionKind_; retryTrigger_ = completionTrigger_;
                     retryCallback_ = callback;
                 }
                 callback(std::move(items), incomplete);
@@ -132,7 +133,9 @@ void Session::Poll() {
     if (state_ == State::Ready && retryCallback_ && retryVersion_ == version_ && analyzedVersion_ == version_) {
         auto callback = std::move(retryCallback_);
         const auto offset = retryOffset_;
-        Complete(offset, std::move(callback));
+        const auto kind = retryKind_;
+        auto trigger = std::move(retryTrigger_);
+        Complete(offset, std::move(callback), kind, std::move(trigger));
     }
 }
 
@@ -142,15 +145,16 @@ void Session::Change(std::string text) {
         state_ = State::Failed;
 }
 
-void Session::Complete(std::size_t offset, CompletionCallback callback) {
+void Session::Complete(std::size_t offset, CompletionCallback callback,
+                       CompletionTriggerKind kind, std::string trigger) {
     CancelCompletion();
     auto position = PositionFromOffset(text_, offset);
     if (state_ != State::Ready || !opened_ || !position || !callback) return;
     completionId_ = nextId_++; completionVersion_ = version_;
-    completionOffset_ = offset;
+    completionOffset_ = offset; completionKind_ = kind; completionTrigger_ = std::move(trigger);
     completionNeedsAnalysis_ = analyzedVersion_ != version_;
     callback_ = std::move(callback);
-    if (!transport_.Send(CompletionRequest(completionId_, uri_, *position))) {
+    if (!transport_.Send(CompletionRequest(completionId_, uri_, *position, completionKind_, completionTrigger_))) {
         completionId_ = 0; callback_ = {}; state_ = State::Failed;
     }
 }

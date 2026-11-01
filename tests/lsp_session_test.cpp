@@ -9,7 +9,7 @@
 namespace {
 wxString python, server;
 using Clock = std::chrono::steady_clock;
-const char* const cases[] = {"completion-first", "analysis-first", "cancel", "change", "still-empty"};
+const char* const cases[] = {"completion-first", "analysis-first", "cancel", "change", "still-empty", "trigger-context", "incomplete-context"};
 const std::string text = "#include <iostream>\nvoid f() { std::cou";
 
 class SessionTestApp final : public wxAppConsole {
@@ -41,6 +41,8 @@ class SessionTestApp final : public wxAppConsole {
                 Fail("incorrect completion trigger capabilities"); return;
             }
             requested_ = true;
+            auto kind = scenario_ == 5 ? lsp::CompletionTriggerKind::TriggerCharacter :
+                        scenario_ == 6 ? lsp::CompletionTriggerKind::Incomplete : lsp::CompletionTriggerKind::Invoked;
             session_.Complete(text.size(), [this](std::vector<lsp::CompletionItem> items, bool) {
                 ++callbacks_;
                 if (callbacks_ == 1) {
@@ -52,7 +54,7 @@ class SessionTestApp final : public wxAppConsole {
                     invalid_ = scenario_ == 4 ? !items.empty() : (items.size() != 1 || items[0].label != "cout");
                     settling_ = true; settled_ = Clock::now();
                 } else invalid_ = true;
-            });
+            }, kind, scenario_ == 5 ? "." : "");
         }
         if (settling_ && Clock::now() - settled_ > std::chrono::milliseconds(200)) {
             const int expected = (scenario_ == 2 || scenario_ == 3) ? 1 : 2;

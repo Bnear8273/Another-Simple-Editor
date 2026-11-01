@@ -193,6 +193,7 @@ struct TextMateHighlighter::Impl {
     std::vector<tml::StateStackImpl*> lineStates;
     std::vector<std::string> colors;
     std::map<unsigned, int> styles;
+    std::map<int, TokenContext> styleContexts;
 
     explicit Impl(wxStyledTextCtrl* control) : editor(control) {}
     ~Impl() { Reset(); }
@@ -202,6 +203,7 @@ struct TextMateHighlighter::Impl {
         arena.clear();
         grammar = nullptr;
         styles.clear();
+        styleContexts.clear();
     }
 
     void Reset() {
@@ -212,7 +214,8 @@ struct TextMateHighlighter::Impl {
 
     int StyleFor(unsigned metadata) {
         const unsigned key = metadata & (tml::EncodedTokenDataConsts::FOREGROUND_MASK |
-                                          tml::EncodedTokenDataConsts::FONT_STYLE_MASK);
+                                          tml::EncodedTokenDataConsts::FONT_STYLE_MASK |
+                                          tml::EncodedTokenDataConsts::TOKEN_TYPE_MASK);
         const auto found = styles.find(key);
         if (found != styles.end()) return found->second;
         int style = static_cast<int>(styles.size());
@@ -228,6 +231,9 @@ struct TextMateHighlighter::Impl {
         editor->StyleSetBold(style, (fontStyle & 2) != 0);
         editor->StyleSetUnderline(style, (fontStyle & 4) != 0);
         styles.emplace(key, style);
+        const auto type = tml::EncodedTokenAttributesHelper::getTokenType(metadata);
+        styleContexts[style] = type == tml::StandardTokenType::Comment ? TokenContext::Comment :
+            type == tml::StandardTokenType::String ? TokenContext::String : TokenContext::Code;
         return style;
     }
 };
@@ -354,4 +360,25 @@ void TextMateHighlighter::StyleNeeded(wxStyledTextEvent& event) {
         }
     }
     impl_->arena.sweepKeeping(impl_->lineStates);
+}
+
+TokenContext TextMateHighlighter::ContextAt(int position) {
+    auto* editor = impl_->editor;
+    if (position < 0 || position >= editor->GetTextLength()) return TokenContext::Unknown;
+    if (impl_->grammar) {
+        if (editor->GetEndStyled() <= position) editor->Colourise(editor->GetEndStyled(), position + 1);
+        if (editor->GetEndStyled() <= position) return TokenContext::Unknown;
+        const auto found = impl_->styleContexts.find(editor->GetStyleAt(position));
+        return found == impl_->styleContexts.end() ? TokenContext::Unknown : found->second;
+    }
+    if (editor->GetLexer() != wxSTC_LEX_CPP) return TokenContext::Unknown;
+    if (editor->GetEndStyled() <= position) editor->Colourise(editor->GetEndStyled(), position + 1);
+    switch (editor->GetStyleAt(position)) {
+    case wxSTC_C_COMMENT: case wxSTC_C_COMMENTLINE: case wxSTC_C_COMMENTDOC:
+    case wxSTC_C_COMMENTLINEDOC: case wxSTC_C_COMMENTDOCKEYWORD: case wxSTC_C_COMMENTDOCKEYWORDERROR:
+        return TokenContext::Comment;
+    case wxSTC_C_STRING: case wxSTC_C_CHARACTER: case wxSTC_C_STRINGEOL: case wxSTC_C_STRINGRAW:
+        return TokenContext::String;
+    default: return TokenContext::Code;
+    }
 }

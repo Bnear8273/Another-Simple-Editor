@@ -168,7 +168,10 @@ void EditorFrame::OnEditorChar(wxKeyEvent& event) {
 
     previousEditWasWhitespace_ = false;
     editor_->BeginUndoAction();
-    if (selectionStart != selectionEnd) {
+    if (selectionStart != selectionEnd && completion_ && completion_->IsSelectedPlaceholder()) {
+        editor_->ReplaceSelection(wxString(typed) + wxString(closing));
+        editor_->SetSelection(selectionStart + 1, selectionStart + 1);
+    } else if (selectionStart != selectionEnd) {
         editor_->InsertText(selectionEnd, wxString(closing));
         editor_->InsertText(selectionStart, wxString(typed));
         editor_->SetSelection(selectionStart + 1, selectionEnd + 1);

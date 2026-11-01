@@ -284,3 +284,15 @@ msgstr "运算符"
 
 msgid "Type parameter"
 msgstr "类型参数"
+
+msgid "Match at word starts"
+msgstr "首字符匹配单词开头"
+
+msgid "Allow small typing mistakes"
+msgstr "允许少量输入错误"
+
+msgid "Suggest while typing in comments"
+msgstr "在注释中输入时显示补全"
+
+msgid "Suggest while typing in strings"
+msgstr "在字符串中输入时显示补全"

@@ -19,6 +19,7 @@ struct CompletionPopup::Impl {
     wxListBox* list;
     std::function<void(int)> accept;
     std::vector<wxString> labels;
+    bool manuallySelected = false;
 
     Impl(wxStyledTextCtrl* e, std::function<void(int)> a) : editor(e), accept(std::move(a)) {
         window = new wxPopupWindow(editor, wxBORDER_SIMPLE);
@@ -73,12 +74,14 @@ bool CompletionPopup::OwnsFocus() const {
     return false;
 }
 int CompletionPopup::Selected() const { return impl_->list->GetSelection(); }
-void CompletionPopup::Hide() { impl_->window->Hide(); impl_->labels.clear(); }
+void CompletionPopup::Hide() { impl_->window->Hide(); impl_->labels.clear(); impl_->manuallySelected = false; }
 void CompletionPopup::MoveSelection(int amount) {
     const int count = static_cast<int>(impl_->labels.size());
     if (!count) return;
     int index = Selected();
-    index = wxClip(index + amount, 0, count - 1);
+    const int next = wxClip(index + amount, 0, count - 1);
+    if (next != index) impl_->manuallySelected = true;
+    index = next;
     impl_->list->SetSelection(index);
     impl_->list->EnsureVisible(index);
 }
@@ -87,14 +90,14 @@ bool CompletionPopup::Update(const std::vector<wxString>& labels, int prefixStar
     if (Active() && labels == impl_->labels) return true;
     int selected = Selected();
     wxString previous;
-    if (selected >= 0 && static_cast<size_t>(selected) < impl_->labels.size()) previous = impl_->labels[selected];
+    if (impl_->manuallySelected && selected >= 0 && static_cast<size_t>(selected) < impl_->labels.size()) previous = impl_->labels[selected];
     impl_->labels = labels;
     wxArrayString values;
     for (const auto& label : labels) values.Add(label);
     impl_->list->Freeze();
     impl_->list->Set(values);
     int index = previous.empty() ? wxNOT_FOUND : values.Index(previous);
-    if (index == wxNOT_FOUND) index = 0;
+    if (index == wxNOT_FOUND) { index = 0; impl_->manuallySelected = false; }
     impl_->list->SetSelection(index);
     impl_->list->Thaw();
     if (!Active()) {

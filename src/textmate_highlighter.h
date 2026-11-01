@@ -8,6 +8,7 @@ class wxStyledTextCtrl;
 class wxStyledTextEvent;
 
 enum class SyntaxLanguage { PlainText, C, Cpp };
+enum class TokenContext { Unknown, Code, Comment, String };
 
 // Owns the TextMate syntax layer. A future semantic layer can consume the same
 // document independently and combine its token ranges with these styles.
@@ -22,6 +23,7 @@ public:
     bool SetLanguage(SyntaxLanguage language, const wxString& themeFile, bool dark);
     void InvalidateFrom(int position);
     void StyleNeeded(wxStyledTextEvent& event);
+    TokenContext ContextAt(int position);
 
 private:
     struct Impl;

@@ -39,7 +39,10 @@ std::string OpenNotification(std::string_view uri, std::string_view language,
                              std::string_view text, int version);
 std::string ChangeNotification(std::string_view uri, std::string_view text, int version);
 std::string CloseNotification(std::string_view uri);
-std::string CompletionRequest(std::uint64_t id, std::string_view uri, Position position);
+enum class CompletionTriggerKind { Invoked = 1, TriggerCharacter = 2, Incomplete = 3 };
+std::string CompletionRequest(std::uint64_t id, std::string_view uri, Position position,
+                              CompletionTriggerKind kind = CompletionTriggerKind::Invoked,
+                              std::string_view trigger = {});
 std::string CancelNotification(std::uint64_t id);
 
 // Returns false for malformed/error responses or if id doesn't match. An

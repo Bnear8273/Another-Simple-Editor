@@ -98,6 +98,7 @@ std::string InitializeRequest(std::uint64_t id) {
     w.Key("processId"); w.Null(); w.Key("rootUri"); w.Null();
     w.Key("capabilities"); w.StartObject();
     w.Key("textDocument"); w.StartObject(); w.Key("completion"); w.StartObject();
+    w.Key("contextSupport"); w.Bool(true);
     w.Key("completionItem"); w.StartObject(); w.Key("snippetSupport"); w.Bool(true);
     w.Key("commitCharactersSupport"); w.Bool(true); w.EndObject();
     w.EndObject(); w.EndObject(); w.EndObject(); return Finish(w, b);
@@ -114,9 +115,13 @@ std::string ChangeNotification(std::string_view uri, std::string_view text, int 
     w.Key("contentChanges"); w.StartArray(); w.StartObject(); w.Key("text"); String(w, text); w.EndObject(); w.EndArray(); return Finish(w, b);
 }
 std::string CloseNotification(std::string_view uri) { rapidjson::StringBuffer b; Writer w(b); Start(w, "textDocument/didClose"); Document(w, uri); return Finish(w, b); }
-std::string CompletionRequest(std::uint64_t id, std::string_view uri, Position p) {
+std::string CompletionRequest(std::uint64_t id, std::string_view uri, Position p,
+                              CompletionTriggerKind kind, std::string_view trigger) {
     rapidjson::StringBuffer b; Writer w(b); Start(w, "textDocument/completion", id); Document(w, uri);
-    w.Key("position"); WritePosition(w, p); return Finish(w, b);
+    w.Key("position"); WritePosition(w, p);
+    w.Key("context"); w.StartObject(); w.Key("triggerKind"); w.Int(static_cast<int>(kind));
+    if (kind == CompletionTriggerKind::TriggerCharacter && !trigger.empty()) { w.Key("triggerCharacter"); String(w, trigger); }
+    w.EndObject(); return Finish(w, b);
 }
 std::string CancelNotification(std::uint64_t id) { rapidjson::StringBuffer b; Writer w(b); Start(w, "$/cancelRequest"); w.Key("id"); w.Uint64(id); return Finish(w, b); }
 

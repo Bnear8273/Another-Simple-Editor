@@ -18,7 +18,9 @@ public:
     void Stop();
     void Poll();
     void Change(std::string text);
-    void Complete(std::size_t utf8Offset, CompletionCallback callback);
+    void Complete(std::size_t utf8Offset, CompletionCallback callback,
+                  CompletionTriggerKind kind = CompletionTriggerKind::Invoked,
+                  std::string trigger = {});
     void CancelCompletion();
     State GetState() const { return state_; }
     bool IsCompletionTrigger(std::string_view character) const;
@@ -35,6 +37,8 @@ private:
     int completionVersion_ = 0;
     int analyzedVersion_ = 0, retryVersion_ = 0;
     std::size_t completionOffset_ = 0, retryOffset_ = 0;
+    CompletionTriggerKind completionKind_ = CompletionTriggerKind::Invoked, retryKind_ = CompletionTriggerKind::Invoked;
+    std::string completionTrigger_, retryTrigger_;
     bool completionNeedsAnalysis_ = false;
     CompletionCallback retryCallback_;
     std::vector<std::string> completionTriggers_;

@@ -29,6 +29,8 @@ while True:
     message = json.loads(sys.stdin.buffer.read(length))
     method = message.get("method")
     if method == "initialize":
+        if scenario in ("trigger-context", "incomplete-context"):
+            assert message["params"]["capabilities"]["textDocument"]["completion"]["contextSupport"] is True
         send({"id": message["id"], "result": {"capabilities": {"completionProvider": {"triggerCharacters": [".", ":"]}}}})
     elif method == "textDocument/didOpen":
         document = message["params"]["textDocument"]
@@ -36,6 +38,10 @@ while True:
     elif method == "textDocument/didChange":
         version = message["params"]["textDocument"]["version"]
     elif method == "textDocument/completion":
+        if scenario == "trigger-context":
+            assert message["params"]["context"] == {"triggerKind": 2, "triggerCharacter": "."}
+        elif scenario == "incomplete-context":
+            assert message["params"]["context"] == {"triggerKind": 3}
         requests += 1
         if requests == 1 and scenario == "analysis-first":
             analyzed()

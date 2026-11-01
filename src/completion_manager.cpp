@@ -1,6 +1,7 @@
 #include "completion_manager.h"
 #include "completion_popup.h"
 #include "editor_frame.h"
+#include "snippet.h"
 
 #include <wx/config.h>
 #include <wx/file.h>
@@ -36,11 +37,6 @@ wxString CompletionKind(int kind) {
     case 24: return _("Operator"); case 25: return _("Type parameter"); default: return {};
     }
 }
-bool Matches(const wxString& candidate, const wxString& prefix) {
-    auto word = candidate.Lower(), query = prefix.Lower(); size_t position = 0;
-    for (const auto c : word) if (position < query.length() && c == query[position]) ++position;
-    return position == query.length();
-}
 std::string CompletionKey(const lsp::CompletionItem& item) {
     return item.label + '\0' + item.insertText + '\0' +
            (item.textEdit ? item.textEdit->text : std::string()) + '\0' + std::to_string(item.kind);
@@ -48,52 +44,11 @@ std::string CompletionKey(const lsp::CompletionItem& item) {
 void JsonString(rapidjson::Writer<rapidjson::StringBuffer>& w, const wxString& s) {
     const auto u = Utf8(s); w.String(u.data(), static_cast<rapidjson::SizeType>(u.size()));
 }
-struct Snippet {
-    std::string text;
-    struct Field { int number; size_t start, end; };
-    std::vector<Field> fields;
-};
-// Parse the placeholder forms produced by clangd, including escaped characters,
-// defaults and choices. Unknown variables expand to their default (if present).
-void ParseSnippetPart(std::string_view s, size_t& pos, Snippet& result, char terminator = 0) {
-    while (pos < s.size()) {
-        char c = s[pos++];
-        if (terminator && c == terminator) return;
-        if (c == '\\' && pos < s.size()) { result.text += s[pos++]; continue; }
-        if (c != '$' || pos == s.size()) { result.text += c; continue; }
-        if (s[pos] >= '0' && s[pos] <= '9') {
-            int n = 0; while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') n = n * 10 + s[pos++] - '0';
-            result.fields.push_back({n, result.text.size(), result.text.size()}); continue;
-        }
-        if (s[pos] != '{') { result.text += '$'; continue; }
-        ++pos; int n = 0; bool numbered = false;
-        while (pos < s.size() && s[pos] >= '0' && s[pos] <= '9') { numbered = true; n = n * 10 + s[pos++] - '0'; }
-        if (!numbered) while (pos < s.size() && ((s[pos] >= 'A' && s[pos] <= 'Z') || (s[pos] >= 'a' && s[pos] <= 'z') || s[pos] == '_' || (s[pos] >= '0' && s[pos] <= '9'))) ++pos;
-        const size_t start = result.text.size();
-        if (pos < s.size() && s[pos] == ':') { ++pos; ParseSnippetPart(s, pos, result, '}'); }
-        else if (pos < s.size() && s[pos] == '|') {
-            ++pos; bool first = true;
-            while (pos < s.size()) {
-                if (s[pos] == '\\' && pos + 1 < s.size()) { ++pos; if (first) result.text += s[pos]; ++pos; }
-                else if (s[pos] == ',' && first) { first = false; ++pos; }
-                else if (s[pos] == '|' && pos + 1 < s.size() && s[pos + 1] == '}') { pos += 2; break; }
-                else { if (first) result.text += s[pos]; ++pos; }
-            }
-        } else if (pos < s.size() && s[pos] == '}') ++pos;
-        if (numbered) result.fields.push_back({n, start, result.text.size()});
-    }
-}
-Snippet ExpandSnippet(std::string_view s) {
-    Snippet result; size_t p = 0; ParseSnippetPart(s, p, result);
-    std::stable_sort(result.fields.begin(), result.fields.end(), [](const auto& a, const auto& b) {
-        return (a.number == 0 ? 0x7fffffff : a.number) < (b.number == 0 ? 0x7fffffff : b.number);
-    });
-    return result;
-}
+
 }
 
-CompletionManager::CompletionManager(EditorFrame* frame, wxStyledTextCtrl* editor)
-    : frame_(frame), editor_(editor), timer_(this) {
+CompletionManager::CompletionManager(EditorFrame* frame, wxStyledTextCtrl* editor, TextMateHighlighter* highlighter)
+    : frame_(frame), editor_(editor), highlighter_(highlighter), timer_(this) {
     Load();
     Bind(wxEVT_TIMER, &CompletionManager::OnTimer, this, timer_.GetId());
     frame_->Bind(wxEVT_ACTIVATE, &CompletionManager::OnFrameActivate, this);
@@ -113,13 +68,21 @@ void CompletionManager::Load() {
     c.Read(wxS("/Completion/CppCompiler"), &compilerCpp_); c.Read(wxS("/Completion/CStandard"), &standardC_);
     c.Read(wxS("/Completion/CppStandard"), &standardCpp_); c.Read(wxS("/Completion/CFlags"), &flagsC_);
     c.Read(wxS("/Completion/CppFlags"), &flagsCpp_); c.Read(wxS("/Completion/AddIncludes"), &addIncludes_, true);
+    c.Read(wxS("/Completion/MatchWordStart"), &filterOptions_.wordStartOnly, true);
+    c.Read(wxS("/Completion/AllowTypos"), &filterOptions_.allowTypos, true);
+    c.Read(wxS("/Completion/InComments"), &suggestInComments_, false);
+    c.Read(wxS("/Completion/InStrings"), &suggestInStrings_, false);
 }
 void CompletionManager::Save() {
     wxConfig c(wxS("SingleCode")); c.Write(wxS("/Completion/Mode"), static_cast<long>(mode_));
     c.Write(wxS("/Completion/Clangd"), clangd_); c.Write(wxS("/Completion/CCompiler"), compilerC_);
     c.Write(wxS("/Completion/CppCompiler"), compilerCpp_); c.Write(wxS("/Completion/CStandard"), standardC_);
     c.Write(wxS("/Completion/CppStandard"), standardCpp_); c.Write(wxS("/Completion/CFlags"), flagsC_);
-    c.Write(wxS("/Completion/CppFlags"), flagsCpp_); c.Write(wxS("/Completion/AddIncludes"), addIncludes_); c.Flush();
+    c.Write(wxS("/Completion/CppFlags"), flagsCpp_); c.Write(wxS("/Completion/AddIncludes"), addIncludes_);
+    c.Write(wxS("/Completion/MatchWordStart"), filterOptions_.wordStartOnly);
+    c.Write(wxS("/Completion/AllowTypos"), filterOptions_.allowTypos);
+    c.Write(wxS("/Completion/InComments"), suggestInComments_);
+    c.Write(wxS("/Completion/InStrings"), suggestInStrings_); c.Flush();
 }
 wxString CompletionManager::FindExecutable(const wxString& name) const {
     if (name.empty()) return {};
@@ -171,14 +134,15 @@ void CompletionManager::SetDocument(SyntaxLanguage language, const wxString& pat
     if (mode_ != 2 && SupportsService()) Start(); else UpdateStatus();
 }
 void CompletionManager::Stop() {
-    completionQueued_ = false;
+    completionQueued_ = false; syntaxPending_ = false;
+    recentTriggerStart_ = -1; recentTrigger_.clear();
     ClosePopup();
     if (probe_) {
         if (!probe_->done && probePid_) wxProcess::Kill(static_cast<int>(probePid_), wxSIGKILL, wxKILL_CHILDREN);
         probe_.release()->Retire(); probePid_ = 0;
     }
     if (!probeFile_.empty()) { wxRemoveFile(probeFile_); probeFile_.clear(); }
-    session_.Stop(); items_.clear(); labels_.clear(); cachedItems_.clear(); placeholders_.clear(); requestedDuringStartup_ = false;
+    session_.Stop(); items_.clear(); labels_.clear(); cachedItems_.clear(); placeholders_.clear(); optionalPlaceholders_.clear(); requestedDuringStartup_ = false;
     requestCaret_ = -1;
     if (!temporaryDirectory_.empty()) {
         wxFileName::Rmdir(temporaryDirectory_); temporaryDirectory_.clear();
@@ -265,6 +229,24 @@ void CompletionManager::Modified(const wxStyledTextEvent& event) {
     pendingKey_.clear();
     const int position = event.GetPosition(), length = event.GetLength();
     const bool inserted = (event.GetModificationType() & wxSTC_MOD_INSERTTEXT) != 0;
+    if (recentTriggerStart_ >= 0 && position < recentTriggerStart_) {
+        recentTriggerStart_ = -1; recentTrigger_.clear();
+    }
+    if (inserted) {
+        int bytePosition = position;
+        std::string previous;
+        for (const auto character : event.GetText()) {
+            const std::string bytes = Utf8(wxString(character));
+            if (bytes.empty()) continue;
+            const auto first = static_cast<unsigned char>(bytes[0]);
+            if (!WordByte(first) && first != ' ' && first != '\t' && first != '\r' && first != '\n' && bytes != previous) {
+                recentTriggerStart_ = bytePosition + static_cast<int>(bytes.size());
+                recentTrigger_ = bytes;
+            }
+            bytePosition += static_cast<int>(bytes.size());
+            previous = bytes;
+        }
+    }
     for (size_t i = 0; i < placeholders_.size(); ++i) {
         auto& range = placeholders_[i];
         auto transform = [&](int p, bool isEnd) {
@@ -295,6 +277,15 @@ void CompletionManager::QueueCompletion() {
         if (mode_ != 2 && SupportsService() && editor_->HasFocus()) Request(false);
     });
 }
+void CompletionManager::SyntaxReady() {
+    if (syntaxPending_) { syntaxPending_ = false; QueueCompletion(); }
+}
+bool CompletionManager::IsSelectedPlaceholder() const {
+    if (placeholders_.empty() || placeholderIndex_ >= placeholders_.size()) return false;
+    const auto& range = placeholders_[placeholderIndex_];
+    return range.first != range.second && editor_->GetSelectionStart() == range.first &&
+           editor_->GetSelectionEnd() == range.second;
+}
 void CompletionManager::CursorMoved() {
     if (changing_) return;
     if (!placeholders_.empty()) {
@@ -311,6 +302,20 @@ void CompletionManager::Request(bool manual) {
     int start = caret;
     while (start > 0 && WordByte(editor_->GetCharAt(start - 1))) --start;
     if (!manual && dismissedStart_ == start) return;
+    const bool reuseIncomplete = !manual && lastIncomplete_ && start == prefixStart_;
+    if (!manual && caret > 0 && highlighter_) {
+        const auto context = highlighter_->ContextAt(editor_->PositionBefore(caret));
+        if (context == TokenContext::Unknown && editor_->GetLexer() == wxSTC_LEX_NULL) {
+            syntaxPending_ = true; return;
+        }
+        const auto previous = Utf8(editor_->GetTextRange(editor_->PositionBefore(caret), caret));
+        const bool triggerInString = start == caret && session_.IsCompletionTrigger(previous);
+        const bool continuingTrigger = start == recentTriggerStart_ && session_.IsCompletionTrigger(recentTrigger_);
+        if ((context == TokenContext::Comment && !suggestInComments_) ||
+            (context == TokenContext::String && !suggestInStrings_ && !popup_->Active() && !triggerInString && !continuingTrigger)) {
+            session_.CancelCompletion(); requestCaret_ = -1; ClosePopup(); return;
+        }
+    }
     if (popup_->Active()) {
         if (start == prefixStart_ && start < caret) RefreshVisible(caret, start);
         else ClosePopup();
@@ -320,15 +325,19 @@ void CompletionManager::Request(bool manual) {
     // A fresh empty prefix only opens automatically on a trigger advertised
     // by the language server. Pair insertion and whitespace must not turn
     // Enter into an unexpected completion; Ctrl+Space still works anywhere.
+    std::string trigger;
     if (!manual && start == caret) {
-        if (mode_ != 0 || session_.GetState() != lsp::Session::State::Ready || caret <= 0 ||
-            !session_.IsCompletionTrigger(Utf8(editor_->GetTextRange(editor_->PositionBefore(caret), caret)))) return;
+        if (mode_ != 0 || session_.GetState() != lsp::Session::State::Ready || caret <= 0) return;
+        trigger = Utf8(editor_->GetTextRange(editor_->PositionBefore(caret), caret));
+        if (!session_.IsCompletionTrigger(trigger)) return;
     }
     requestCaret_ = caret; prefixStart_ = start;
     if (mode_ == 0 && session_.GetState() == lsp::Session::State::Ready) {
-        session_.Complete(static_cast<size_t>(caret), [this, caret, start](std::vector<lsp::CompletionItem> items, bool) {
-            if (editor_->GetCurrentPos() == caret) Show(std::move(items), caret, start);
-        });
+        const auto kind = !trigger.empty() ? lsp::CompletionTriggerKind::TriggerCharacter :
+            reuseIncomplete ? lsp::CompletionTriggerKind::Incomplete : lsp::CompletionTriggerKind::Invoked;
+        session_.Complete(static_cast<size_t>(caret), [this, caret, start](std::vector<lsp::CompletionItem> items, bool incomplete) {
+            if (editor_->GetCurrentPos() == caret) Show(std::move(items), caret, start, incomplete);
+        }, kind, std::move(trigger));
         return;
     }
     const wxString prefix = editor_->GetTextRange(start, caret);
@@ -358,20 +367,19 @@ void CompletionManager::Request(bool manual) {
     }
     wxStringTokenizer tokens(words, wxS(" "));
     std::vector<lsp::CompletionItem> items;
-    while (tokens.HasMoreTokens()) { const auto word = tokens.GetNextToken(); if (word.StartsWith(prefix)) { lsp::CompletionItem i; i.label = Utf8(word); items.push_back(std::move(i)); } }
+    while (tokens.HasMoreTokens()) { lsp::CompletionItem i; i.label = Utf8(tokens.GetNextToken()); items.push_back(std::move(i)); }
     Show(std::move(items), caret, start);
 }
 void CompletionManager::ClosePopup() {
     popup_->Hide(); items_.clear(); labels_.clear(); cachedItems_.clear();
-    pendingKey_.clear(); resultsStale_ = false;
+    pendingKey_.clear(); resultsStale_ = false; lastIncomplete_ = false; cachedDocument_.clear();
 }
-void CompletionManager::Show(std::vector<lsp::CompletionItem> items, int caret, int prefixStart) {
+void CompletionManager::Show(std::vector<lsp::CompletionItem> items, int caret, int prefixStart, bool incomplete) {
     if (editor_->GetCurrentPos() != caret) return;
-    std::stable_sort(items.begin(), items.end(), [](const auto& a, const auto& b) {
-        return (a.sortText.empty() ? a.label : a.sortText) < (b.sortText.empty() ? b.label : b.sortText);
-    });
     if (items.empty() && session_.CompletionPending()) return;
     cachedItems_ = std::move(items);
+    cachedDocument_ = CurrentText(); cachedCaret_ = static_cast<std::size_t>(caret);
+    lastIncomplete_ = incomplete;
     resultsStale_ = false;
     RefreshVisible(caret, prefixStart);
     if (!pendingKey_.empty()) {
@@ -381,11 +389,12 @@ void CompletionManager::Show(std::vector<lsp::CompletionItem> items, int caret, 
     }
 }
 void CompletionManager::RefreshVisible(int caret, int prefixStart) {
-    const wxString prefix = editor_->GetTextRange(prefixStart, caret);
+    const auto document = CurrentText();
+    const auto ranked = RankCompletions(cachedItems_, cachedDocument_, cachedCaret_, document,
+        static_cast<std::size_t>(caret), static_cast<std::size_t>(prefixStart), filterOptions_);
     items_.clear(); labels_.clear();
-    for (const auto& item : cachedItems_) {
-        const wxString filter = Wx(item.filterText.empty() ? item.label : item.filterText);
-        if (!Matches(filter, prefix)) continue;
+    for (const auto index : ranked) {
+        const auto& item = cachedItems_[index];
         wxString label = Wx(item.label); label.Replace(wxS("\n"), wxS(" "));
         const wxString kind = CompletionKind(item.kind);
         if (!kind.empty()) label += wxS("  [") + kind + wxS("]");
@@ -402,10 +411,33 @@ bool CompletionManager::KeyDown(wxKeyEvent& event) {
         Request(true); return true;
     }
     if (popup_->Active() && !event.ControlDown() && !event.AltDown() && !event.MetaDown()) {
-        if (key == WXK_ESCAPE) { dismissedStart_ = prefixStart_; session_.CancelCompletion(); ClosePopup(); return true; }
+        if (key == WXK_ESCAPE) { dismissedStart_ = prefixStart_; recentTriggerStart_ = -1; recentTrigger_.clear(); session_.CancelCompletion(); ClosePopup(); return true; }
         if (key == WXK_UP || key == WXK_DOWN) { popup_->MoveSelection(key == WXK_UP ? -1 : 1); return true; }
         if (key == WXK_PAGEUP || key == WXK_PAGEDOWN) { popup_->MoveSelection(key == WXK_PAGEUP ? -8 : 8); return true; }
         if (key == WXK_RETURN || key == WXK_NUMPAD_ENTER || key == WXK_TAB) { Accept(popup_->Selected()); return true; }
+    }
+    if (!event.ControlDown() && !event.AltDown() && !event.MetaDown() &&
+        (key == WXK_BACK || key == WXK_DELETE) && placeholderIndex_ < placeholders_.size() &&
+        placeholderIndex_ < optionalPlaceholders_.size() && optionalPlaceholders_[placeholderIndex_]) {
+        const auto range = placeholders_[placeholderIndex_];
+        wxString selected = editor_->GetSelectedText(); selected.Trim();
+        if (editor_->GetSelectionStart() == range.first && editor_->GetSelectionEnd() == range.second && selected == wxS("...")) {
+            int start = range.first;
+            while (start > 0 && (editor_->GetCharAt(start - 1) == ' ' || editor_->GetCharAt(start - 1) == '\t')) --start;
+            if (start > 0 && editor_->GetCharAt(start - 1) == ',') {
+                --start;
+                const int end = range.second, removed = end - start;
+                changing_ = true; editor_->BeginUndoAction();
+                editor_->SetSelection(start, end); editor_->ReplaceSelection(wxEmptyString);
+                for (auto& field : placeholders_) {
+                    auto adjust = [&](int p) { return p >= end ? p - removed : p > start ? start : p; };
+                    field.first = adjust(field.first); field.second = adjust(field.second);
+                }
+                optionalPlaceholders_[placeholderIndex_] = false;
+                editor_->SetSelection(start, start); editor_->EndUndoAction(); changing_ = false;
+                session_.Change(CurrentText()); ClosePopup(); return true;
+            }
+        }
     }
     if (!popup_->Active() && !placeholders_.empty() && key == WXK_TAB && !event.ControlDown() && !event.AltDown()) {
         if (event.ShiftDown()) { if (placeholderIndex_ > 0) --placeholderIndex_; }
@@ -449,7 +481,7 @@ void CompletionManager::Accept(int index) {
         start = *a; end = *b; replacement = item.textEdit->text;
     }
     Snippet snippet;
-    if (item.snippet) snippet = ExpandSnippet(replacement); else snippet.text = replacement;
+    if (item.snippet) snippet = ExpandSnippet(replacement, item.kind == 2 || item.kind == 3 || item.kind == 4); else snippet.text = replacement;
     edits.push_back({start, end, snippet.text, true});
     if (addIncludes_) for (const auto& extra : item.additionalTextEdits) {
         auto a = lsp::OffsetFromPosition(before, extra.range.start);
@@ -462,8 +494,11 @@ void CompletionManager::Accept(int index) {
         mainStart = static_cast<size_t>(static_cast<std::ptrdiff_t>(mainStart) + static_cast<std::ptrdiff_t>(edit.text.size()) - static_cast<std::ptrdiff_t>(edit.end - edit.start));
     changing_ = true; editor_->BeginUndoAction();
     for (const auto& edit : edits) { editor_->SetSelection(static_cast<int>(edit.start), static_cast<int>(edit.end)); editor_->ReplaceSelection(Wx(edit.text)); }
-    placeholders_.clear();
-    for (const auto& field : snippet.fields) placeholders_.push_back({static_cast<int>(mainStart + field.start), static_cast<int>(mainStart + field.end)});
+    placeholders_.clear(); optionalPlaceholders_.clear();
+    for (const auto& field : snippet.fields) {
+        placeholders_.push_back({static_cast<int>(mainStart + field.start), static_cast<int>(mainStart + field.end)});
+        optionalPlaceholders_.push_back(field.optionalVariadic);
+    }
     placeholderIndex_ = 0;
     if (!placeholders_.empty()) editor_->SetSelection(placeholders_[0].first, placeholders_[0].second);
     else editor_->SetSelection(static_cast<int>(mainStart + snippet.text.size()), static_cast<int>(mainStart + snippet.text.size()));
@@ -536,6 +571,14 @@ void CompletionManager::Settings() {
     auto* flagsCpp = addText(_("C++ arguments (one per line)"), flagsCpp_, wxTE_MULTILINE);
     grid->Add(new wxStaticText(scroll, wxID_ANY, _("Automatically add headers")), 0, wxALIGN_CENTER_VERTICAL);
     auto* includes = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); includes->SetValue(addIncludes_); grid->Add(includes, 0, wxALIGN_CENTER_VERTICAL);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Match at word starts")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* wordStarts = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); wordStarts->SetValue(filterOptions_.wordStartOnly); grid->Add(wordStarts, 0, wxALIGN_CENTER_VERTICAL);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Allow small typing mistakes")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* typos = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); typos->SetValue(filterOptions_.allowTypos); grid->Add(typos, 0, wxALIGN_CENTER_VERTICAL);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Suggest while typing in comments")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* comments = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); comments->SetValue(suggestInComments_); grid->Add(comments, 0, wxALIGN_CENTER_VERTICAL);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Suggest while typing in strings")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* strings = new wxCheckBox(scroll, wxID_ANY, wxEmptyString); strings->SetValue(suggestInStrings_); grid->Add(strings, 0, wxALIGN_CENTER_VERTICAL);
     scroll->SetSizer(grid);
     outer->Add(scroll, 1, wxEXPAND | wxALL, frame_->FromDIP(12));
     outer->Add(new wxStaticLine(&dialog), 0, wxEXPAND | wxLEFT | wxRIGHT, frame_->FromDIP(12));
@@ -552,6 +595,8 @@ void CompletionManager::Settings() {
     if (dialog.ShowModal() != wxID_OK) return;
     mode_ = mode->GetSelection(); clangd_ = clangd->GetValue(); compilerC_ = compilerC->GetValue();
     compilerCpp_ = compilerCpp->GetValue(); standardC_ = standardC->GetValue(); standardCpp_ = standardCpp->GetValue();
-    flagsC_ = flagsC->GetValue(); flagsCpp_ = flagsCpp->GetValue(); addIncludes_ = includes->GetValue(); Save();
+    flagsC_ = flagsC->GetValue(); flagsCpp_ = flagsCpp->GetValue(); addIncludes_ = includes->GetValue();
+    filterOptions_.wordStartOnly = wordStarts->GetValue(); filterOptions_.allowTypos = typos->GetValue();
+    suggestInComments_ = comments->GetValue(); suggestInStrings_ = strings->GetValue(); Save();
     Stop(); retryCount_ = 0; if (mode_ != 2 && SupportsService()) Start(); else UpdateStatus();
 }

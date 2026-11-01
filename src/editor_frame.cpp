@@ -151,7 +151,7 @@ EditorFrame::EditorFrame()
     });
     Bind(wxEVT_CLOSE_WINDOW, &EditorFrame::OnClose, this);
 
-    completion_ = std::make_unique<CompletionManager>(this, editor_);
+    completion_ = std::make_unique<CompletionManager>(this, editor_, highlighter_.get());
     UpdateTitle();
 }
 
@@ -195,6 +195,7 @@ void EditorFrame::OnSyntaxWarmupTimer(wxTimerEvent&) {
         TextMateHighlighter::IsThemeFailed(theme.textMateFile)) {
         syntaxWarmupTimer_.Stop();
         ApplySyntaxHighlighting();
+        if (completion_) completion_->SyntaxReady();
     }
 }
 

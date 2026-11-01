@@ -18,6 +18,15 @@ namespace {
 bool waylandPositionTest = false;
 bool rapidSelectionTest = false;
 bool memberCompletionTest = false;
+bool tokenContextTest = false;
+bool standardLibraryTest = false;
+bool rankingTest = false;
+bool rankingManualTest = false;
+bool headerCompletionTest = false;
+bool headerRapidTest = false;
+bool variadicParametersTest = false;
+bool realPrintfTest = false;
+bool noVariadicArgsTest = false;
 bool PopupShown(wxWindow* frame) {
     GList* windows = gtk_window_list_toplevels();
     bool found = false;
@@ -61,6 +70,28 @@ class EditorCompletionTest final : public wxApp {
             if (frame_->GetStatusBar()->GetStatusText(1) != "clangd ready") {
                 if (ticks_ > 100) Finish(77, "SKIP: clangd completion is unavailable or disabled");
                 return;
+            }
+            if (variadicParametersTest) {
+                editor_->SetText(realPrintfTest ? "#include <stdio.h>\nint main () { pri" : "int main () { pri");
+                editor_->GotoPos(editor_->GetTextLength()); editor_->SetFocus();
+                phase_ = 40; ticks_ = 0; return;
+            }
+            if (headerCompletionTest) {
+                editor_->SetText("#include "); editor_->GotoPos(editor_->GetTextLength()); editor_->SetFocus();
+                phase_ = 32; ticks_ = 0; return;
+            }
+            if (rankingTest) {
+                editor_->SetText("void f() { r"); editor_->GotoPos(editor_->GetTextLength()); editor_->SetFocus();
+                phase_ = 30; ticks_ = 0; return;
+            }
+            if (standardLibraryTest) {
+                editor_->SetText("#include <iostream>\nint main() { std::cou");
+                editor_->GotoPos(editor_->GetTextLength()); editor_->SetFocus();
+                phase_ = 22; ticks_ = 0; return;
+            }
+            if (tokenContextTest) {
+                editor_->SetText("// ret"); editor_->GotoPos(editor_->GetTextLength()); editor_->SetFocus();
+                phase_ = 14; ticks_ = 0; return;
             }
             if (memberCompletionTest) {
                 editor_->SetText("struct S { int value; };\nvoid f() { S s; s");
@@ -175,6 +206,133 @@ class EditorCompletionTest final : public wxApp {
                 ticks_ = 0;
             }
             break;
+        case 40: {
+            auto* list = wxDynamicCast(FindControl(editor_, wxCLASSINFO(wxListBox)), wxListBox);
+            if (!PopupShown(frame_) || !list || !list->GetStringSelection().Contains("printf")) {
+                if (ticks_ > 60) Finish(1, "FAIL: no printf completion");
+                return;
+            }
+            editor_->SetFocus(); input_.Char(WXK_RETURN); phase_ = 41; ticks_ = 0; break;
+        }
+        case 41:
+            if (ticks_ < 5) return;
+            if (!editor_->GetSelectedText().Contains("format") || editor_->GetSelectedText().Contains("...") || editor_->GetSelectedText().Contains(",")) {
+                std::fprintf(stderr, "Selected: [%s]\n", editor_->GetSelectedText().utf8_str().data());
+                Finish(1, "FAIL: first printf argument was not selected alone"); return;
+            }
+            input_.Text("fmt"); phase_ = 42; ticks_ = 0; break;
+        case 42:
+            if (ticks_ < 5) return;
+            editor_->SetFocus(); input_.Char(WXK_TAB); phase_ = 43; ticks_ = 0; break;
+        case 43:
+            if (ticks_ < 5) return;
+            if (editor_->GetSelectedText() != "...") { Finish(1, "FAIL: variadic argument was not selected alone"); return; }
+            if (noVariadicArgsTest) input_.Char(WXK_BACK); else input_.Text("x");
+            phase_ = 44; ticks_ = 0; break;
+        case 44:
+            if (ticks_ < 5) return;
+            editor_->SetFocus();
+            if (PopupShown(frame_)) { input_.Char(WXK_ESCAPE); phase_ = 46; }
+            else { input_.Char(WXK_TAB); phase_ = 45; }
+            ticks_ = 0; break;
+        case 46:
+            if (ticks_ < 3) return;
+            input_.Char(WXK_TAB); phase_ = 45; ticks_ = 0; break;
+        case 45:
+            if (ticks_ < 5) return;
+            if (!editor_->GetText().EndsWith(noVariadicArgsTest ? "int main () { printf(fmt)" : "int main () { printf(fmt, x)") || editor_->GetCurrentPos() != editor_->GetTextLength()) {
+                std::fprintf(stderr, "Text: [%s] caret=%d\n", editor_->GetText().utf8_str().data(), editor_->GetCurrentPos());
+                Finish(1, "FAIL: printf arguments or final caret position"); return;
+            }
+            Finish(0, "PASS: printf arguments are separate and final caret is after parenthesis"); break;
+        case 32:
+            if (ticks_ < 3) return;
+            editor_->SetFocus();
+            if (!input_.Char(',', wxMOD_SHIFT)) { Finish(1, "FAIL: could not type include trigger"); return; }
+            if (headerRapidTest) { input_.Char('i'); phase_ = 34; } else phase_ = 33;
+            ticks_ = 0; break;
+        case 33:
+            if (!PopupShown(frame_)) { if (ticks_ > 80) Finish(1, "FAIL: no header list after trigger"); return; }
+            editor_->SetFocus(); input_.Char('i'); phase_ = 34; ticks_ = 0; break;
+        case 34: {
+            auto* list = wxDynamicCast(FindControl(editor_, wxCLASSINFO(wxListBox)), wxListBox);
+            if (PopupShown(frame_) && list) {
+                for (unsigned i = 0; i < list->GetCount(); ++i) {
+                    if (list->GetString(i).Contains("iostream")) { Finish(0, "PASS: standard header candidate"); return; }
+                }
+            }
+            if (ticks_ > 80) {
+                std::fprintf(stderr, "shown=%d count=%u text=%s\n", PopupShown(frame_), list ? list->GetCount() : 0, editor_->GetText().utf8_str().data());
+                if (list) for (unsigned i = 0; i < list->GetCount() && i < 10; ++i) std::fprintf(stderr, "candidate %s\n", list->GetString(i).utf8_str().data());
+                Finish(1, "FAIL: standard header candidate missing");
+            }
+            return;
+        }
+        case 30: {
+            auto* list = wxDynamicCast(FindControl(editor_, wxCLASSINFO(wxListBox)), wxListBox);
+            if (!PopupShown(frame_) || !list || !list->GetStringSelection().Contains("readTheValue")) {
+                if (ticks_ > 60) Finish(1, "FAIL: initial candidate was not selected");
+                return;
+            }
+            editor_->SetFocus();
+            if (rankingManualTest) { input_.Char(WXK_DOWN); input_.Char(WXK_UP); }
+            input_.Text("et"); phase_ = 31; ticks_ = 0; break;
+        }
+        case 31: {
+            if (ticks_ < 10) return;
+            auto* list = wxDynamicCast(FindControl(editor_, wxCLASSINFO(wxListBox)), wxListBox);
+            const wxString expected = rankingManualTest ? "readTheValue" : "return";
+            if (!PopupShown(frame_) || !list || !list->GetStringSelection().Contains(expected)) {
+                if (ticks_ > 60) Finish(1, "FAIL: candidate selection after typing");
+                return;
+            }
+            Finish(0, "PASS: highest scoring candidate selected after typing"); break;
+        }
+        case 14:
+            if (ticks_ < 15) return;
+            if (PopupShown(frame_)) { Finish(1, "FAIL: automatic completion appeared in comment"); return; }
+            editor_->SetFocus();
+            if (!input_.Char(WXK_SPACE, wxMOD_CONTROL)) { Finish(1, "FAIL: could not request manual completion"); return; }
+            phase_ = 15; ticks_ = 0; break;
+        case 15:
+            if (!PopupShown(frame_)) { if (ticks_ > 40) Finish(1, "FAIL: manual completion unavailable in comment"); return; }
+            editor_->SetFocus(); input_.Char(WXK_ESCAPE);
+            phase_ = 16; ticks_ = 0; break;
+        case 16:
+            if (ticks_ < 3) return;
+            editor_->SetText("const char* s = \"ret\";");
+            editor_->GotoPos(editor_->GetTextLength() - 2); editor_->SetFocus();
+            phase_ = 17; ticks_ = 0; break;
+        case 17:
+            if (ticks_ < 15) return;
+            if (PopupShown(frame_)) { Finish(1, "FAIL: automatic completion appeared in string"); return; }
+            editor_->SetFocus();
+            if (!input_.Char(WXK_SPACE, wxMOD_CONTROL)) { Finish(1, "FAIL: could not request manual string completion"); return; }
+            phase_ = 18; ticks_ = 0; break;
+        case 18:
+            if (!PopupShown(frame_)) { if (ticks_ > 40) Finish(1, "FAIL: manual completion unavailable in string"); return; }
+            editor_->SetFocus(); input_.Char(WXK_ESCAPE); phase_ = 19; ticks_ = 0; break;
+        case 19:
+            if (ticks_ < 3) return;
+            editor_->SetText("#include \"\""); editor_->GotoPos(editor_->GetTextLength() - 1); editor_->SetFocus();
+            phase_ = 20; ticks_ = 0; break;
+        case 20:
+            if (!PopupShown(frame_)) { if (ticks_ > 40) Finish(1, "FAIL: quoted include trigger unavailable"); return; }
+            editor_->SetFocus(); input_.Text("ret"); phase_ = 21; ticks_ = 0; break;
+        case 21:
+            if (ticks_ < 15) return;
+            if (!PopupShown(frame_)) { Finish(1, "FAIL: include completion did not survive typing"); return; }
+            Finish(0, "PASS: automatic, manual and include completion in comments and strings"); break;
+        case 22: {
+            auto* list = wxDynamicCast(FindControl(editor_, wxCLASSINFO(wxListBox)), wxListBox);
+            if (PopupShown(frame_) && list) {
+                for (unsigned i = 0; i < list->GetCount(); ++i) {
+                    if (list->GetString(i).Contains("cout")) { Finish(0, "PASS: standard library cout candidate"); return; }
+                }
+            }
+            if (ticks_ > 100) Finish(1, "FAIL: standard library cout candidate missing");
+            return;
+        }
         case 8:
             if (ticks_ < 15) return;
             editor_->SetFocus();
@@ -268,6 +426,15 @@ int main(int argc, char** argv) {
     waylandPositionTest = argc > 1 && std::strcmp(argv[1], "wayland-position") == 0;
     rapidSelectionTest = argc > 1 && std::strcmp(argv[1], "rapid-selection") == 0;
     memberCompletionTest = argc > 1 && std::strcmp(argv[1], "member-completion") == 0;
+    tokenContextTest = argc > 1 && std::strcmp(argv[1], "token-context") == 0;
+    standardLibraryTest = argc > 1 && std::strcmp(argv[1], "standard-library") == 0;
+    noVariadicArgsTest = argc > 1 && std::strcmp(argv[1], "real-printf-no-extra") == 0;
+    realPrintfTest = noVariadicArgsTest || (argc > 1 && std::strcmp(argv[1], "real-printf-parameters") == 0);
+    variadicParametersTest = realPrintfTest || (argc > 1 && std::strcmp(argv[1], "variadic-parameters") == 0);
+    headerRapidTest = argc > 1 && std::strcmp(argv[1], "header-rapid") == 0;
+    headerCompletionTest = headerRapidTest || (argc > 1 && std::strcmp(argv[1], "header-completion") == 0);
+    rankingManualTest = argc > 1 && std::strcmp(argv[1], "ranking-manual") == 0;
+    rankingTest = rankingManualTest || (argc > 1 && std::strcmp(argv[1], "ranking") == 0);
     int appArgc = 1;
     return wxEntry(appArgc, argv);
 }

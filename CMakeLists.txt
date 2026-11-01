@@ -29,6 +29,8 @@ include(${wxWidgets_USE_FILE})
 set(EDITOR_SOURCES
     src/editor_frame.cpp
     src/completion_manager.cpp
+    src/snippet.cpp
+    src/completion_filter.cpp
     src/completion_popup.cpp
     src/lsp_framing.cpp
     src/lsp_protocol.cpp
@@ -92,6 +94,12 @@ endif()
 install(TARGETS another-simple-editor RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR})
 
 if(BUILD_TESTING)
+    add_executable(snippet-test tests/snippet_test.cpp src/snippet.cpp)
+    add_test(NAME snippet COMMAND snippet-test)
+    add_executable(completion-filter-test tests/completion_filter_test.cpp src/completion_filter.cpp src/lsp_protocol.cpp)
+    target_include_directories(completion-filter-test PRIVATE vendor/rapidjson/include)
+    target_link_libraries(completion-filter-test PRIVATE ${wxWidgets_LIBRARIES})
+    add_test(NAME completion-filter COMMAND completion-filter-test)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_executable(lsp-session-test tests/lsp_session_test.cpp
@@ -113,5 +121,23 @@ if(BUILD_TESTING AND TARGET PkgConfig::GTK_FONT_RENDERING)
     add_test(NAME editor-completion-wayland-position COMMAND editor-completion-test wayland-position)
     add_test(NAME editor-completion-rapid-selection COMMAND editor-completion-test rapid-selection)
     add_test(NAME editor-completion-member COMMAND editor-completion-test member-completion)
-    set_tests_properties(editor-completion editor-completion-wayland-position editor-completion-rapid-selection editor-completion-member PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
+    add_test(NAME editor-completion-standard-library COMMAND editor-completion-test standard-library)
+    add_test(NAME editor-completion-header COMMAND editor-completion-test header-completion)
+    add_test(NAME editor-completion-header-rapid COMMAND editor-completion-test header-rapid)
+    add_test(NAME editor-completion-real-printf COMMAND editor-completion-test real-printf-parameters)
+    add_test(NAME editor-completion-printf-no-extra COMMAND editor-completion-test real-printf-no-extra)
+    if(Python3_Interpreter_FOUND)
+        add_test(NAME editor-completion-token-context COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test>)
+        add_test(NAME editor-completion-ranking COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test> ranking)
+        add_test(NAME editor-completion-ranking-manual COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test> ranking-manual)
+        add_test(NAME editor-completion-variadic-parameters COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test> variadic-parameters)
+        add_test(NAME editor-completion-incomplete COMMAND "${Python3_EXECUTABLE}"
+            "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test> incomplete)
+        set_tests_properties(editor-completion-token-context editor-completion-incomplete editor-completion-ranking editor-completion-ranking-manual editor-completion-variadic-parameters PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
+    endif()
+    set_tests_properties(editor-completion editor-completion-wayland-position editor-completion-rapid-selection editor-completion-member editor-completion-standard-library editor-completion-header editor-completion-header-rapid editor-completion-real-printf editor-completion-printf-no-extra PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
 endif()
