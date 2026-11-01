@@ -7,6 +7,7 @@
 #include <wx/fontenum.h>
 #include <wx/fontdlg.h>
 #include <wx/listbox.h>
+#include <wx/notebook.h>
 #include <wx/choice.h>
 #include <wx/display.h>
 #include <wx/scrolwin.h>
@@ -88,6 +89,7 @@ void EditorFrame::LoadEditorSettings() {
     config.Read(wxS("/Editor/FontSize"), &pointSize, pointSize);
     config.Read(wxS("/Editor/LineSpacing"), &lineSpacing, 0L);
     config.Read(wxS("/Editor/TabWidth"), &tabWidth, 4L);
+    config.Read(wxS("/Editor/AutoClosePairs"), &autoClosePairs_, true);
     config.Read(wxS("/Editor/PixelFontRendering"), &pixelFontRendering,
                 false);
     config.Read(wxS("/Editor/Theme"), &themeId_, wxS("system"));
@@ -147,6 +149,7 @@ void EditorFrame::SaveEditorSettings() {
     config.Write(wxS("/Editor/FontSize"), EffectiveFontSize());
     config.Write(wxS("/Editor/LineSpacing"), extraLineSpacing_);
     config.Write(wxS("/Editor/TabWidth"), tabWidth_);
+    config.Write(wxS("/Editor/AutoClosePairs"), autoClosePairs_);
     config.Write(wxS("/Editor/PixelFontRendering"), pixelFontRendering_);
     config.Write(wxS("/Editor/Theme"), themeId_);
     config.Flush();
@@ -178,7 +181,8 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     wxDialog dialog(this, wxID_ANY, _("Editor Settings"), wxDefaultPosition,
                     wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
     auto* outer = new wxBoxSizer(wxVERTICAL);
-    auto* scroll = new wxScrolledWindow(&dialog, wxID_ANY, wxDefaultPosition,
+    auto* notebook = new wxNotebook(&dialog, wxID_ANY);
+    auto* scroll = new wxScrolledWindow(notebook, wxID_ANY, wxDefaultPosition,
                                          wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL);
     scroll->SetScrollRate(0, FromDIP(12));
     auto* content = new wxBoxSizer(wxVERTICAL);
@@ -253,16 +257,6 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     pixelFontRendering->Disable();
 #endif
     content->Add(pixelFontRendering, 0, wxBOTTOM, FromDIP(18));
-
-    addHeading(_("Indentation"));
-    auto* indentGrid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
-    indentGrid->AddGrowableCol(1, 1);
-    indentGrid->Add(new wxStaticText(scroll, wxID_ANY, _("Tab width")),
-                    0, wxALIGN_CENTER_VERTICAL);
-    auto* tabWidth = new wxSpinCtrl(scroll, wxID_ANY, wxEmptyString, wxDefaultPosition,
-                                    wxDefaultSize, wxSP_ARROW_KEYS, 1, 16, tabWidth_);
-    indentGrid->Add(tabWidth, 0, wxEXPAND);
-    content->Add(indentGrid, 0, wxEXPAND | wxBOTTOM, FromDIP(18));
 
     addHeading(_("Preview"));
     auto* preview = new wxStyledTextCtrl(scroll, wxID_ANY, wxDefaultPosition,
@@ -389,13 +383,40 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     updateSelection();
     content->Add(preview, 0, wxEXPAND | wxBOTTOM, FromDIP(4));
     scroll->SetSizer(content);
-    outer->Add(scroll, 1, wxALL | wxEXPAND, FromDIP(12));
+    notebook->AddPage(scroll, _("Font"));
+
+    auto* editPage = new wxScrolledWindow(notebook, wxID_ANY, wxDefaultPosition,
+                                           wxDefaultSize, wxVSCROLL | wxTAB_TRAVERSAL);
+    editPage->SetScrollRate(0, FromDIP(12));
+    auto* editContent = new wxBoxSizer(wxVERTICAL);
+    auto* indentGrid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
+    indentGrid->AddGrowableCol(1, 1);
+    indentGrid->Add(new wxStaticText(editPage, wxID_ANY, _("Tab width")),
+                    0, wxALIGN_CENTER_VERTICAL);
+    auto* tabWidth = new wxSpinCtrl(editPage, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                    wxDefaultSize, wxSP_ARROW_KEYS, 1, 16, tabWidth_);
+    indentGrid->Add(tabWidth, 0, wxEXPAND);
+    editContent->Add(indentGrid, 0, wxEXPAND | wxBOTTOM, FromDIP(18));
+    auto* autoClosePairs = new wxCheckBox(editPage, wxID_ANY,
+                                           _("Automatically close brackets and quotes"));
+    autoClosePairs->SetValue(autoClosePairs_);
+    editContent->Add(autoClosePairs, 0, wxBOTTOM, FromDIP(8));
+    auto* editOuter = new wxBoxSizer(wxVERTICAL);
+    editOuter->Add(editContent, 0, wxALL | wxEXPAND, FromDIP(12));
+    editPage->SetSizer(editOuter);
+    notebook->AddPage(editPage, _("Edit"));
+    outer->Add(notebook, 1, wxALL | wxEXPAND, FromDIP(12));
     outer->Add(new wxStaticLine(&dialog), 0, wxLEFT | wxRIGHT | wxEXPAND, FromDIP(12));
     outer->Add(dialog.CreateStdDialogButtonSizer(wxOK | wxCANCEL),
                0, wxALL | wxEXPAND, FromDIP(12));
     dialog.SetSizer(outer);
     dialog.SetMinSize(FromDIP(wxSize(390, 350)));
-    wxSize initialSize = FromDIP(wxSize(500, 700));
+    // Measure the page and native notebook chrome, then let the dialog sizer
+    // account for its actual margins, separator, and buttons.
+    notebook->SetMinSize(notebook->CalcSizeFromPage(content->CalcMin()));
+    const wxSize initialClientSize = outer->CalcMin();
+    notebook->SetMinSize(wxDefaultSize);
+    wxSize initialSize = dialog.ClientToWindowSize(initialClientSize);
     const int displayIndex = wxDisplay::GetFromWindow(this);
     if (displayIndex != wxNOT_FOUND) {
         const wxSize available = wxDisplay(displayIndex).GetClientArea().GetSize();
@@ -422,6 +443,7 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     editor_->SetZoom(0);
     extraLineSpacing_ = spacing->GetValue();
     tabWidth_ = tabWidth->GetValue();
+    autoClosePairs_ = autoClosePairs->GetValue();
     pixelFontFamilies_ = *disabledFamilies;
     pixelFontRendering_ = pixelFontFamilies_.Index(fontFamilies_[0], false) != wxNOT_FOUND;
     ApplySystemAppearance();

@@ -46,6 +46,9 @@ msgstr "外观"
 msgid "Indentation"
 msgstr "缩进"
 
+msgid "Automatically close brackets and quotes"
+msgstr "自动补全括号和引号"
+
 msgid "Tab width"
 msgstr "制表符宽度"
 

@@ -120,7 +120,7 @@ void EditorFrame::OnEditorKeyDown(wxKeyEvent& event) {
         return;
     }
 
-    if (!event.ControlDown() && !event.AltDown() && !event.MetaDown() &&
+    if (autoClosePairs_ && !event.ControlDown() && !event.AltDown() && !event.MetaDown() &&
         event.GetKeyCode() == WXK_BACK) {
         const int selectionStart = editor_->GetSelectionStart();
         const int selectionEnd = editor_->GetSelectionEnd();
@@ -143,7 +143,7 @@ void EditorFrame::OnEditorKeyDown(wxKeyEvent& event) {
 
 void EditorFrame::OnEditorChar(wxKeyEvent& event) {
     if (completion_ && completion_->Character(event)) return;
-    if (event.ControlDown() || event.AltDown() || event.MetaDown()) {
+    if (!autoClosePairs_ || event.ControlDown() || event.AltDown() || event.MetaDown()) {
         event.Skip();
         return;
     }
