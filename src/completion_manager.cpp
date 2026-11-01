@@ -569,7 +569,7 @@ void CompletionManager::Settings() {
                            std::initializer_list<const char*> standards) {
         grid->Add(new wxStaticText(scroll, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
         auto* choice = new wxChoice(scroll, wxID_ANY);
-        choice->Append(_("Automatic (highest supported)"));
+        choice->Append(_("Compiler's highest supported standard (automatic)"));
         for (const char* standard : standards) choice->Append(wxString::FromUTF8(standard));
         wxString current = value;
         current.Trim().Trim(false);
@@ -586,8 +586,6 @@ void CompletionManager::Settings() {
         grid->Add(new wxStaticText(scroll, wxID_ANY, label), 0, wxALIGN_CENTER_VERTICAL);
         auto* row = new wxBoxSizer(wxHORIZONTAL);
         auto* control = new wxTextCtrl(scroll, wxID_ANY, value);
-        control->SetHint(example);
-        control->SetToolTip(_("Leave empty for automatic detection, or enter an executable name in PATH or its full path."));
         auto* browse = new wxButton(scroll, wxID_ANY, _("Browse..."));
         browse->Bind(wxEVT_BUTTON, [&, control](wxCommandEvent&) {
             wxFileDialog picker(&dialog, _("Choose compiler executable"), wxEmptyString,
@@ -630,13 +628,13 @@ void CompletionManager::Settings() {
     };
     finishPage(_("General"));
     startPage();
-    auto* compilerC = addCompiler(_("C compiler"), compilerC_, _("Automatic, e.g. gcc or clang, or full path"));
+    auto* compilerC = addCompiler(_("C compiler"), compilerC_, _("e.g. gcc, clang, or a full path\nEmpty: search PATH (GCC, then Clang)"));
     auto* standardC = addStandard(_("C standard"), standardC_,
         {"c23", "c2x", "c17", "c18", "c11", "c99", "c90", "c89"});
     auto* flagsC = addText(_("C arguments (one per line)"), flagsC_, wxTE_MULTILINE);
     finishPage(wxS("C"));
     startPage();
-    auto* compilerCpp = addCompiler(_("C++ compiler"), compilerCpp_, _("Automatic, e.g. g++ or clang++, or full path"));
+    auto* compilerCpp = addCompiler(_("C++ compiler"), compilerCpp_, _("e.g. g++, clang++, or a full path\nEmpty: search PATH (GCC, then Clang)"));
     auto* standardCpp = addStandard(_("C++ standard"), standardCpp_,
         {"c++26", "c++2c", "c++23", "c++2b", "c++20", "c++2a", "c++17", "c++14", "c++11", "c++03", "c++98"});
     auto* flagsCpp = addText(_("C++ arguments (one per line)"), flagsCpp_, wxTE_MULTILINE);
