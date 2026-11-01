@@ -24,6 +24,7 @@ private:
     wxArrayString pixelFontFamilies_;
     wxString themeId_ = wxS("system");
     int extraLineSpacing_ = 0;
+    int tabWidth_ = 4;
     bool pixelFontRendering_ = false;
     wxString filePath_;
     bool loading_ = false;

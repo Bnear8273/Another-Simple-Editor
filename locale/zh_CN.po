@@ -43,6 +43,12 @@ msgstr "编辑器设置"
 msgid "Appearance"
 msgstr "外观"
 
+msgid "Indentation"
+msgstr "缩进"
+
+msgid "Tab width"
+msgstr "制表符宽度"
+
 msgid "Preview"
 msgstr "预览"
 

@@ -76,8 +76,6 @@ EditorFrame::EditorFrame()
 
     editor_ = new wxStyledTextCtrl(this, wxID_ANY);
     highlighter_ = std::make_unique<TextMateHighlighter>(editor_);
-    editor_->SetTabWidth(4);
-    editor_->SetIndent(4);
     editor_->SetUseTabs(false);
     editorFont_ = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
     LoadEditorSettings();

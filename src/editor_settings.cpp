@@ -67,6 +67,8 @@ void EditorFrame::ApplySystemAppearance() {
     UpdateLineNumberWidth();
     editor_->SetMarginLeft(FromDIP(4));
     editor_->SetExtraDescent(FromDIP(extraLineSpacing_));
+    editor_->SetTabWidth(tabWidth_);
+    editor_->SetIndent(tabWidth_);
 #if defined(__WXGTK__)
     ApplyPixelFontRendering();
 #endif
@@ -79,11 +81,13 @@ void EditorFrame::LoadEditorSettings() {
     wxString fontInfo;
     long pointSize = editorFont_.IsOk() ? editorFont_.GetPointSize() : 10;
     long lineSpacing = 0;
+    long tabWidth = 4;
     bool pixelFontRendering = false;
     config.Read(wxS("/Editor/Font"), &fontInfo);
     config.Read(wxS("/Editor/FontFace"), &faceName);
     config.Read(wxS("/Editor/FontSize"), &pointSize, pointSize);
     config.Read(wxS("/Editor/LineSpacing"), &lineSpacing, 0L);
+    config.Read(wxS("/Editor/TabWidth"), &tabWidth, 4L);
     config.Read(wxS("/Editor/PixelFontRendering"), &pixelFontRendering,
                 false);
     config.Read(wxS("/Editor/Theme"), &themeId_, wxS("system"));
@@ -122,6 +126,7 @@ void EditorFrame::LoadEditorSettings() {
         if (disabled) pixelFontFamilies_.Add(fontFamilies_[i]);
     }
     extraLineSpacing_ = static_cast<int>(wxClip(lineSpacing, 0L, 30L));
+    tabWidth_ = static_cast<int>(wxClip(tabWidth, 1L, 16L));
     pixelFontRendering_ = pixelFontFamilies_.Index(fontFamilies_[0], false) != wxNOT_FOUND;
 }
 
@@ -141,6 +146,7 @@ void EditorFrame::SaveEditorSettings() {
     config.Write(wxS("/Editor/FontFace"), editorFont_.GetFaceName());
     config.Write(wxS("/Editor/FontSize"), EffectiveFontSize());
     config.Write(wxS("/Editor/LineSpacing"), extraLineSpacing_);
+    config.Write(wxS("/Editor/TabWidth"), tabWidth_);
     config.Write(wxS("/Editor/PixelFontRendering"), pixelFontRendering_);
     config.Write(wxS("/Editor/Theme"), themeId_);
     config.Flush();
@@ -247,6 +253,16 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     pixelFontRendering->Disable();
 #endif
     content->Add(pixelFontRendering, 0, wxBOTTOM, FromDIP(18));
+
+    addHeading(_("Indentation"));
+    auto* indentGrid = new wxFlexGridSizer(2, FromDIP(10), FromDIP(10));
+    indentGrid->AddGrowableCol(1, 1);
+    indentGrid->Add(new wxStaticText(scroll, wxID_ANY, _("Tab width")),
+                    0, wxALIGN_CENTER_VERTICAL);
+    auto* tabWidth = new wxSpinCtrl(scroll, wxID_ANY, wxEmptyString, wxDefaultPosition,
+                                    wxDefaultSize, wxSP_ARROW_KEYS, 1, 16, tabWidth_);
+    indentGrid->Add(tabWidth, 0, wxEXPAND);
+    content->Add(indentGrid, 0, wxEXPAND | wxBOTTOM, FromDIP(18));
 
     addHeading(_("Preview"));
     auto* preview = new wxStyledTextCtrl(scroll, wxID_ANY, wxDefaultPosition,
@@ -405,6 +421,7 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     editorFont_.SetPointSize(size->GetValue());
     editor_->SetZoom(0);
     extraLineSpacing_ = spacing->GetValue();
+    tabWidth_ = tabWidth->GetValue();
     pixelFontFamilies_ = *disabledFamilies;
     pixelFontRendering_ = pixelFontFamilies_.Index(fontFamilies_[0], false) != wxNOT_FOUND;
     ApplySystemAppearance();
