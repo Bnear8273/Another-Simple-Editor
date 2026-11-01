@@ -35,10 +35,10 @@ msgid "Settings"
 msgstr "设置"
 
 msgid "Editor Settings..."
-msgstr "编辑器设置..."
+msgstr "文本编辑器..."
 
 msgid "Editor Settings"
-msgstr "编辑器设置"
+msgstr "文本编辑器设置"
 
 msgid "Appearance"
 msgstr "外观"
@@ -195,11 +195,11 @@ msgstr "clangd 就绪"
 msgid "clangd unavailable"
 msgstr "clangd 不可用"
 
+msgid "Language and Completion Settings..."
+msgstr "语言与补全..."
+
 msgid "Language and Completion Settings"
 msgstr "语言与补全设置"
-
-msgid "Language and Completion Settings..."
-msgstr "语言与补全设置..."
 
 msgid "General"
 msgstr "通用"
