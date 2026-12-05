@@ -323,3 +323,132 @@ msgstr "在注释中输入时显示补全"
 
 msgid "Suggest while typing in strings"
 msgstr "在字符串中输入时显示补全"
+
+msgid "Stop"
+msgstr "停止"
+
+msgid "Close"
+msgstr "关闭"
+
+msgid "Build Output"
+msgstr "编译输出"
+
+msgid "Run Output"
+msgstr "运行输出"
+
+msgid "End Input"
+msgstr "结束输入"
+
+msgid "Run"
+msgstr "运行"
+
+msgid "Build"
+msgstr "编译"
+
+msgid "View"
+msgstr "视图"
+
+msgid "Program stopped."
+msgstr "程序已停止。"
+
+msgid "Build stopped."
+msgstr "编译已停止。"
+
+msgid "Compiler unavailable. Check Language and Build Settings."
+msgstr "编译器不可用，请检查语言与编译设置。"
+
+msgid "Could not create a temporary directory."
+msgstr "无法创建临时目录。"
+
+msgid "Could not start compiler."
+msgstr "无法启动编译器。"
+
+msgid "Could not start program. Check the working directory."
+msgstr "无法启动程序，请检查工作目录。"
+
+#, c-format
+msgid "\nBuild finished with exit code %d.\n"
+msgstr "\n编译结束，退出码：%d。\n"
+
+#, c-format
+msgid "\nProgram exited with code %d.\n"
+msgstr "\n程序已退出，退出码：%d。\n"
+
+msgid "Current File Settings"
+msgstr "当前文件设置"
+
+msgid "Current File..."
+msgstr "当前文件..."
+
+msgid "Automatic"
+msgstr "自动"
+
+#, c-format
+msgid "Inherit: %s"
+msgstr "继承：%s"
+
+msgid "Automatic (highest supported)"
+msgstr "自动（支持的最高版本）"
+
+msgid "Compiler (override)"
+msgstr "编译器（单独设置）"
+
+msgid "Standard (override)"
+msgstr "标准（单独设置）"
+
+msgid "Compiler arguments (one per line, override)"
+msgstr "编译参数（每行一项，单独设置）"
+
+msgid "Program arguments (one per line, override)"
+msgstr "程序参数（每行一项，单独设置）"
+
+msgid "Working directory (override)"
+msgstr "工作目录（单独设置）"
+
+msgid "Source file directory"
+msgstr "源文件所在目录"
+
+msgid "Language and Build..."
+msgstr "语言与编译..."
+
+msgid "Language and Build Settings"
+msgstr "语言与编译设置"
+
+msgid "Run output location"
+msgstr "运行输出位置"
+
+msgid "Bottom panel"
+msgstr "底部面板"
+
+msgid "Separate window"
+msgstr "独立窗口"
+
+msgid "Show exit code"
+msgstr "显示退出码"
+
+msgid "Only when nonzero"
+msgstr "仅在退出码不为 0 时"
+
+msgid "Always"
+msgstr "始终"
+
+msgid "Never"
+msgstr "永不"
+
+msgid "Build output limit (KB)"
+msgstr "编译输出上限（KB）"
+
+msgid "Run output limit (KB)"
+msgstr "运行输出上限（KB）"
+
+msgid "Program arguments (one per line)"
+msgstr "程序参数（每行一项）"
+
+msgid "Earlier output was truncated."
+msgstr "较早的输出已被截断。"
+
+msgid "None"
+msgstr "无"
+
+msgid "Output"
+msgstr "输出"

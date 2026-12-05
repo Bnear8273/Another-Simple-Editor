@@ -1,4 +1,5 @@
 #include "completion_manager.h"
+#include "build_config.h"
 #include "completion_popup.h"
 #include "editor_frame.h"
 #include "snippet.h"
@@ -9,6 +10,7 @@
 #include <wx/notebook.h>
 #include <wx/display.h>
 #include <wx/scrolwin.h>
+#include <wx/spinctrl.h>
 #include <wx/filefn.h>
 #include <wx/filesys.h>
 #include <wx/filename.h>
@@ -89,19 +91,19 @@ void CompletionManager::Save() {
 wxString CompletionManager::FindExecutable(const wxString& name) const {
     if (name.empty()) return {};
     if (wxFileName(name).IsAbsolute() || name.Find('/') != wxNOT_FOUND || name.Find('\\') != wxNOT_FOUND) {
-        if (!wxFileName::FileExists(name)) return {};
+        if (!wxFileName::IsFileExecutable(name)) return {};
         wxFileName file(name); file.MakeAbsolute(); return file.GetFullPath();
     }
     wxString path, found; wxGetEnv(wxS("PATH"), &path);
-    if (wxFindFileInPath(&found, path, name)) return found;
+    if (wxFindFileInPath(&found, path, name) && wxFileName::IsFileExecutable(found)) return found;
 #ifdef __WXMSW__
-    if (wxFindFileInPath(&found, path, name + wxS(".exe"))) return found;
+    if (wxFindFileInPath(&found, path, name + wxS(".exe")) && wxFileName::IsFileExecutable(found)) return found;
 #endif
     return {};
 }
 wxString CompletionManager::CompilerPath() const {
     const bool c = language_ == SyntaxLanguage::C;
-    const wxString configured = c ? compilerC_ : compilerCpp_;
+    const wxString configured = BuildConfigStore::Effective(path_, language_).compiler;
     if (!configured.empty()) return FindExecutable(configured);
     auto path = FindExecutable(c ? wxS("gcc") : wxS("g++"));
     if (path.empty()) path = FindExecutable(c ? wxS("clang") : wxS("clang++"));
@@ -135,6 +137,10 @@ void CompletionManager::SetDocument(SyntaxLanguage language, const wxString& pat
     Stop(); language_ = language; path_ = path; retryCount_ = 0; dismissedStart_ = -1;
     if (mode_ != 2 && SupportsService()) Start(); else UpdateStatus();
 }
+void CompletionManager::RestartForConfiguration() {
+    Stop(); retryCount_ = 0;
+    if (mode_ != 2 && SupportsService()) Start(); else UpdateStatus();
+}
 void CompletionManager::Stop() {
     completionQueued_ = false; syntaxPending_ = false;
     recentTriggerStart_ = -1; recentTrigger_.clear();
@@ -159,7 +165,7 @@ std::string CompletionManager::Configuration(const wxString& filename, const wxS
     w.String("-x"); w.String(language_ == SyntaxLanguage::C ? "c" : "c++");
     const wxString standard = resolvedStandard_;
     if (!standard.empty()) JsonString(w, wxS("-std=") + standard);
-    wxStringTokenizer tokens(language_ == SyntaxLanguage::C ? flagsC_ : flagsCpp_, wxS("\r\n"), wxTOKEN_STRTOK);
+    wxStringTokenizer tokens(BuildConfigStore::Effective(path_, language_).flags, wxS("\r\n"), wxTOKEN_STRTOK);
     while (tokens.HasMoreTokens()) { wxString token = tokens.GetNextToken(); token.Trim().Trim(false); if (!token.empty()) JsonString(w, token); }
     JsonString(w, filename); w.EndArray(); w.EndObject(); w.EndObject(); w.EndObject(); w.EndObject(); w.EndObject();
     return {b.GetString(), b.GetSize()};
@@ -176,7 +182,7 @@ void CompletionManager::Start() {
     else file.MakeAbsolute();
     activeFilename_ = file.GetFullPath();
     activeCompiler_ = CompilerPath(); compilerMissing_ = activeCompiler_.empty();
-    resolvedStandard_ = language_ == SyntaxLanguage::C ? standardC_ : standardCpp_;
+    resolvedStandard_ = BuildConfigStore::Effective(path_, language_).standard;
     resolvedStandard_.Trim().Trim(false);
     if (resolvedStandard_.empty() && !activeCompiler_.empty()) {
         probeStandards_.Clear();
@@ -549,7 +555,7 @@ void CompletionManager::OnTimer(wxTimerEvent&) {
     }
 }
 void CompletionManager::Settings() {
-    wxDialog dialog(frame_, wxID_ANY, _("Language and Completion Settings"), wxDefaultPosition,
+    wxDialog dialog(frame_, wxID_ANY, _("Language and Build Settings"), wxDefaultPosition,
                     wxDefaultSize, wxDEFAULT_DIALOG_STYLE | wxRESIZE_BORDER);
     auto* outer = new wxBoxSizer(wxVERTICAL);
     auto* notebook = new wxNotebook(&dialog, wxID_ANY);
@@ -626,18 +632,36 @@ void CompletionManager::Settings() {
         grid = new wxFlexGridSizer(2, frame_->FromDIP(8), frame_->FromDIP(10));
         grid->AddGrowableCol(1, 1);
     };
+    wxConfig runConfig(wxS("SingleCode"));
+    long runMode = 0, exitMode = 0, buildLimit = 1048576, outputLimit = 1048576;
+    runConfig.Read(wxS("/Run/Mode"), &runMode, 0L); runConfig.Read(wxS("/Run/ExitMode"), &exitMode, 0L);
+    runConfig.Read(wxS("/Run/BuildLimit"), &buildLimit, 1048576L); runConfig.Read(wxS("/Run/OutputLimit"), &outputLimit, 1048576L);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Run output location")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* runLocation = new wxChoice(scroll, wxID_ANY); runLocation->Append(_("Bottom panel")); runLocation->Append(_("Separate window"));
+    runLocation->SetSelection(wxClip(runMode, 0L, 1L)); grid->Add(runLocation, 0, wxEXPAND);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Show exit code")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* exitChoice = new wxChoice(scroll, wxID_ANY); exitChoice->Append(_("Only when nonzero")); exitChoice->Append(_("Always")); exitChoice->Append(_("Never"));
+    exitChoice->SetSelection(wxClip(exitMode, 0L, 2L)); grid->Add(exitChoice, 0, wxEXPAND);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Build output limit (KB)")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* buildSize = new wxSpinCtrl(scroll, wxID_ANY); buildSize->SetRange(64, 102400); buildSize->SetValue(wxClip(buildLimit / 1024, 64L, 102400L)); grid->Add(buildSize, 0, wxEXPAND);
+    grid->Add(new wxStaticText(scroll, wxID_ANY, _("Run output limit (KB)")), 0, wxALIGN_CENTER_VERTICAL);
+    auto* outputSize = new wxSpinCtrl(scroll, wxID_ANY); outputSize->SetRange(64, 102400); outputSize->SetValue(wxClip(outputLimit / 1024, 64L, 102400L)); grid->Add(outputSize, 0, wxEXPAND);
     finishPage(_("General"));
     startPage();
     auto* compilerC = addCompiler(_("C compiler"), compilerC_, _("e.g. gcc, clang, or a full path\nEmpty: search PATH (GCC, then Clang)"));
     auto* standardC = addStandard(_("C standard"), standardC_,
         {"c23", "c2x", "c17", "c18", "c11", "c99", "c90", "c89"});
     auto* flagsC = addText(_("C arguments (one per line)"), flagsC_, wxTE_MULTILINE);
+    wxString argumentsC; runConfig.Read(wxS("/Run/CArguments"), &argumentsC);
+    auto* runArgsC = addText(_("Program arguments (one per line)"), argumentsC, wxTE_MULTILINE);
     finishPage(wxS("C"));
     startPage();
     auto* compilerCpp = addCompiler(_("C++ compiler"), compilerCpp_, _("e.g. g++, clang++, or a full path\nEmpty: search PATH (GCC, then Clang)"));
     auto* standardCpp = addStandard(_("C++ standard"), standardCpp_,
         {"c++26", "c++2c", "c++23", "c++2b", "c++20", "c++2a", "c++17", "c++14", "c++11", "c++03", "c++98"});
     auto* flagsCpp = addText(_("C++ arguments (one per line)"), flagsCpp_, wxTE_MULTILINE);
+    wxString argumentsCpp; runConfig.Read(wxS("/Run/CppArguments"), &argumentsCpp);
+    auto* runArgsCpp = addText(_("Program arguments (one per line)"), argumentsCpp, wxTE_MULTILINE);
     finishPage(wxS("C++"));
     notebook->Bind(wxEVT_NOTEBOOK_PAGE_CHANGED, [notebook](wxBookCtrlEvent& event) {
         notebook->SetFocus();
@@ -663,5 +687,14 @@ void CompletionManager::Settings() {
     flagsC_ = flagsC->GetValue(); flagsCpp_ = flagsCpp->GetValue(); addIncludes_ = includes->GetValue();
     filterOptions_.wordStartOnly = wordStarts->GetValue(); filterOptions_.allowTypos = typos->GetValue();
     suggestInComments_ = comments->GetValue(); suggestInStrings_ = strings->GetValue(); Save();
+    // Reopen the config after Save(), so the two independent wxConfig objects
+    // do not overwrite each other's changes from stale in-memory copies.
+    wxConfig runOutputConfig(wxS("SingleCode"));
+    runOutputConfig.Write(wxS("/Run/Mode"), static_cast<long>(runLocation->GetSelection()));
+    runOutputConfig.Write(wxS("/Run/ExitMode"), static_cast<long>(exitChoice->GetSelection()));
+    runOutputConfig.Write(wxS("/Run/BuildLimit"), static_cast<long>(buildSize->GetValue()) * 1024);
+    runOutputConfig.Write(wxS("/Run/OutputLimit"), static_cast<long>(outputSize->GetValue()) * 1024);
+    runOutputConfig.Write(wxS("/Run/CArguments"), runArgsC->GetValue());
+    runOutputConfig.Write(wxS("/Run/CppArguments"), runArgsCpp->GetValue()); runOutputConfig.Flush();
     Stop(); retryCount_ = 0; if (mode_ != 2 && SupportsService()) Start(); else UpdateStatus();
 }

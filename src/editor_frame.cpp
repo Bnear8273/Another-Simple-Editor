@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "build_run.h"
 #include "editor_theme.h"
 #include "completion_manager.h"
 
@@ -17,6 +18,10 @@ constexpr int ID_FIND_NEXT = wxID_HIGHEST + 7;
 constexpr int ID_FIND_PREVIOUS = wxID_HIGHEST + 8;
 constexpr int ID_EDITOR_SETTINGS = wxID_HIGHEST + 9;
 constexpr int ID_COMPLETION_SETTINGS = wxID_HIGHEST + 10;
+constexpr int ID_FILE_BUILD_SETTINGS = wxID_HIGHEST + 11;
+constexpr int ID_BUILD = wxID_HIGHEST + 12;
+constexpr int ID_RUN = wxID_HIGHEST + 13;
+constexpr int ID_VIEW_OUTPUT = wxID_HIGHEST + 14;
 struct LanguageOption {
     SyntaxLanguage id;
     wxString label;
@@ -69,9 +74,20 @@ EditorFrame::EditorFrame()
     editMenu->Append(ID_FIND_PREVIOUS, _("Find Previous") + wxS("\tShift+F3"));
     menuBar->Append(editMenu, _("Edit"));
 
+    auto* viewMenu = new wxMenu;
+    viewMenu->Append(ID_VIEW_OUTPUT, _("Output"));
+    menuBar->Append(viewMenu, _("View"));
+
+    auto* runMenu = new wxMenu;
+    runMenu->Append(ID_BUILD, _("Build"));
+    runMenu->Append(ID_RUN, _("Run") + wxS("\tF5"));
+    runMenu->AppendSeparator();
+    runMenu->Append(ID_FILE_BUILD_SETTINGS, _("Current File..."));
+    menuBar->Append(runMenu, _("Run"));
+
     auto* settingsMenu = new wxMenu;
     settingsMenu->Append(ID_EDITOR_SETTINGS, _("Editor Settings..."));
-    settingsMenu->Append(ID_COMPLETION_SETTINGS, _("Language and Completion Settings..."));
+    settingsMenu->Append(ID_COMPLETION_SETTINGS, _("Language and Build..."));
     menuBar->Append(settingsMenu, _("Settings"));
     SetMenuBar(menuBar);
 
@@ -105,6 +121,12 @@ EditorFrame::EditorFrame()
     CallAfter(&EditorFrame::UpdateDocumentStatusPosition);
     UpdateCursorPosition();
 
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { OnFileBuildSettings(); }, ID_FILE_BUILD_SETTINGS);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { buildRun_->Start(false); }, ID_BUILD);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { buildRun_->Start(true); }, ID_RUN);
+    Bind(wxEVT_MENU, [this](wxCommandEvent&) { buildRun_->ShowOutputs(); }, ID_VIEW_OUTPUT);
+    Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& e) { e.Enable(syntaxLanguage_ == SyntaxLanguage::C || syntaxLanguage_ == SyntaxLanguage::Cpp); }, ID_BUILD);
+    Bind(wxEVT_UPDATE_UI, [this](wxUpdateUIEvent& e) { e.Enable(syntaxLanguage_ == SyntaxLanguage::C || syntaxLanguage_ == SyntaxLanguage::Cpp); }, ID_RUN);
     Bind(wxEVT_MENU, &EditorFrame::OnOpen, this, ID_OPEN);
     Bind(wxEVT_MENU, &EditorFrame::OnSave, this, ID_SAVE);
     Bind(wxEVT_MENU, &EditorFrame::OnSaveAs, this, ID_SAVE_AS);
@@ -151,6 +173,7 @@ EditorFrame::EditorFrame()
     Bind(wxEVT_CLOSE_WINDOW, &EditorFrame::OnClose, this);
 
     completion_ = std::make_unique<CompletionManager>(this, editor_, highlighter_.get());
+    buildRun_ = std::make_unique<BuildRunManager>(this);
     UpdateTitle();
 }
 

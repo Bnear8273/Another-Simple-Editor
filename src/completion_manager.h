@@ -39,6 +39,7 @@ public:
     bool Character(wxKeyEvent& event);
     bool IsSelectedPlaceholder() const;
     void Settings();
+    void RestartForConfiguration();
     void UpdateStatus();
     void SyntaxReady();
 private:

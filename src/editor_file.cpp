@@ -1,4 +1,6 @@
 #include "editor_frame.h"
+#include "build_run.h"
+#include "build_config.h"
 
 #include <wx/filedlg.h>
 #include <wx/filename.h>
@@ -42,7 +44,9 @@ void EditorFrame::OnOpen(wxCommandEvent&) {
         return;
     }
 
+    BuildConfigStore::ClearUntitled();
     filePath_ = selectedPath;
+    if (buildRun_) buildRun_->DocumentChanged();
     manualLanguageSelection_ = false;
     UpdateSyntaxLanguage(filePath_);
     editor_->EmptyUndoBuffer();
@@ -91,6 +95,7 @@ bool EditorFrame::WriteFile(const wxString& path) {
         return false;
     }
 
+    BuildConfigStore::Copy(filePath_, path);
     filePath_ = path;
     UpdateSyntaxLanguage(filePath_);
     editor_->SetSavePoint();

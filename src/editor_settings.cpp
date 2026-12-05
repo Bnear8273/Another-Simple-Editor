@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "build_run.h"
 #include "editor_theme.h"
 
 #include <wx/settings.h>
@@ -74,6 +75,7 @@ void EditorFrame::ApplySystemAppearance() {
     ApplyPixelFontRendering();
 #endif
     editor_->Refresh();
+    if (buildRun_) buildRun_->ApplyAppearance();
 }
 
 void EditorFrame::LoadEditorSettings() {

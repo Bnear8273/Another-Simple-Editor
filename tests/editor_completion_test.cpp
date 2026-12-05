@@ -12,6 +12,7 @@
 #include <cstring>
 #include <cstdio>
 #include <cstdlib>
+#include <filesystem>
 
 #if wxUSE_UIACTIONSIMULATOR
 namespace {
@@ -423,6 +424,12 @@ int main(int argc, char** argv) {
 #ifdef __WXGTK__
     if (!std::getenv("DISPLAY") && !std::getenv("WAYLAND_DISPLAY")) return 77;
 #endif
+    // Keep the real user configuration out of these tests: tab width and other
+    // editor settings must not change the expected text and indentation.
+    char configPath[] = "/tmp/ase-completion-test-XXXXXX";
+    if (!mkdtemp(configPath)) return 1;
+    setenv("HOME", configPath, 1);
+    setenv("XDG_CONFIG_HOME", configPath, 1);
     waylandPositionTest = argc > 1 && std::strcmp(argv[1], "wayland-position") == 0;
     rapidSelectionTest = argc > 1 && std::strcmp(argv[1], "rapid-selection") == 0;
     memberCompletionTest = argc > 1 && std::strcmp(argv[1], "member-completion") == 0;
@@ -436,7 +443,10 @@ int main(int argc, char** argv) {
     rankingManualTest = argc > 1 && std::strcmp(argv[1], "ranking-manual") == 0;
     rankingTest = rankingManualTest || (argc > 1 && std::strcmp(argv[1], "ranking") == 0);
     int appArgc = 1;
-    return wxEntry(appArgc, argv);
+    const int result = wxEntry(appArgc, argv);
+    std::error_code error;
+    std::filesystem::remove_all(configPath, error);
+    return result;
 }
 #else
 int main() { return 77; }

@@ -8,6 +8,7 @@
 #include "textmate_highlighter.h"
 
 class CompletionManager;
+class BuildRunManager;
 
 class EditorFrame final : public wxFrame {
 public:
@@ -15,9 +16,12 @@ public:
     ~EditorFrame() override;
 
 private:
+    friend class BuildRunManager;
+    friend class BuildRunTest;
     wxStyledTextCtrl* editor_ = nullptr;
     std::unique_ptr<TextMateHighlighter> highlighter_;
     std::unique_ptr<CompletionManager> completion_;
+    std::unique_ptr<BuildRunManager> buildRun_;
     wxTimer syntaxWarmupTimer_;
     wxFont editorFont_;
     wxArrayString fontFamilies_;
@@ -74,6 +78,7 @@ private:
     void OnUpdateRedo(wxUpdateUIEvent& event);
     void OnFind(wxCommandEvent& event);
     void OnEditorSettings(wxCommandEvent& event);
+    void OnFileBuildSettings();
     void OnLanguageChoice(wxCommandEvent& event);
     void SetSyntaxLanguage(SyntaxLanguage language, bool manual);
     void UpdateLanguageChoice();

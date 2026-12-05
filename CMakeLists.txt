@@ -28,6 +28,11 @@ include(${wxWidgets_USE_FILE})
 
 set(EDITOR_SOURCES
     src/editor_frame.cpp
+    src/editor_build_settings.cpp
+    src/build_config.cpp
+    src/build_run.cpp
+    src/build_artifacts.cpp
+    src/child_process.cpp
     src/completion_manager.cpp
     src/snippet.cpp
     src/completion_filter.cpp
@@ -104,6 +109,12 @@ if(BUILD_TESTING)
     target_include_directories(completion-filter-test PRIVATE vendor/rapidjson/include)
     target_link_libraries(completion-filter-test PRIVATE ${wxWidgets_LIBRARIES})
     add_test(NAME completion-filter COMMAND completion-filter-test)
+    add_executable(build-config-test tests/build_config_test.cpp src/build_config.cpp)
+    target_link_libraries(build-config-test PRIVATE ${wxWidgets_LIBRARIES})
+    add_test(NAME build-config COMMAND build-config-test)
+    add_executable(build-artifacts-test tests/build_artifacts_test.cpp src/build_artifacts.cpp)
+    target_link_libraries(build-artifacts-test PRIVATE ${wxWidgets_LIBRARIES})
+    add_test(NAME build-artifacts COMMAND build-artifacts-test)
     find_package(Python3 QUIET COMPONENTS Interpreter)
     if(Python3_Interpreter_FOUND)
         add_executable(lsp-session-test tests/lsp_session_test.cpp
@@ -118,6 +129,11 @@ endif()
 
 # Exercise real editor input and completion on a display (for example Xvfb).
 if(BUILD_TESTING AND TARGET PkgConfig::GTK_FONT_RENDERING)
+    add_executable(editor-build-run-test tests/editor_build_run_test.cpp ${EDITOR_SOURCES})
+    target_include_directories(editor-build-run-test PRIVATE vendor/rapidjson/include)
+    target_link_libraries(editor-build-run-test PRIVATE ${wxWidgets_LIBRARIES} textmate Threads::Threads PkgConfig::GTK_FONT_RENDERING)
+    add_test(NAME editor-build-run COMMAND editor-build-run-test)
+    set_tests_properties(editor-build-run PROPERTIES TIMEOUT 20 ENVIRONMENT "GDK_BACKEND=x11")
     add_executable(editor-completion-test tests/editor_completion_test.cpp ${EDITOR_SOURCES})
     target_include_directories(editor-completion-test PRIVATE vendor/rapidjson/include)
     target_link_libraries(editor-completion-test PRIVATE ${wxWidgets_LIBRARIES} textmate Threads::Threads PkgConfig::GTK_FONT_RENDERING)
@@ -141,7 +157,9 @@ if(BUILD_TESTING AND TARGET PkgConfig::GTK_FONT_RENDERING)
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test> variadic-parameters)
         add_test(NAME editor-completion-incomplete COMMAND "${Python3_EXECUTABLE}"
             "${CMAKE_CURRENT_SOURCE_DIR}/tests/run_context_completion_test.py" $<TARGET_FILE:editor-completion-test> incomplete)
-        set_tests_properties(editor-completion-token-context editor-completion-incomplete editor-completion-ranking editor-completion-ranking-manual editor-completion-variadic-parameters PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
+        set_tests_properties(editor-completion-token-context editor-completion-incomplete editor-completion-ranking editor-completion-ranking-manual editor-completion-variadic-parameters PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25 ENVIRONMENT "GDK_BACKEND=x11")
     endif()
-    set_tests_properties(editor-completion editor-completion-wayland-position editor-completion-rapid-selection editor-completion-member editor-completion-standard-library editor-completion-header editor-completion-header-rapid editor-completion-real-printf editor-completion-printf-no-extra PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
+    set_tests_properties(editor-completion editor-completion-rapid-selection editor-completion-member editor-completion-standard-library editor-completion-header editor-completion-header-rapid editor-completion-real-printf editor-completion-printf-no-extra PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25 ENVIRONMENT "GDK_BACKEND=x11")
+    # This one intentionally runs on the active backend: it only has meaning on Wayland.
+    set_tests_properties(editor-completion-wayland-position PROPERTIES SKIP_RETURN_CODE 77 TIMEOUT 25)
 endif()

@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "build_run.h"
 #include "completion_manager.h"
 
 
@@ -206,6 +207,7 @@ void EditorFrame::OnEditorModified(wxStyledTextEvent& event) {
         UpdateLineNumberWidth();
     }
     if (type & (wxSTC_MOD_INSERTTEXT | wxSTC_MOD_DELETETEXT)) {
+        if (buildRun_) buildRun_->Modified(event);
         highlighter_->InvalidateFrom(event.GetPosition());
         if (completion_ && !loading_) completion_->Modified(event);
     }
