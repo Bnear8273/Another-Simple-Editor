@@ -32,11 +32,18 @@ struct ChildProcess::Impl {
     std::deque<std::string> queue;
     size_t queuedBytes = 0;
     std::atomic<bool> writing{false};
+#ifdef __WXMSW__
+    // Win32 thread id of the writer, captured by the thread itself so that
+    // blocked writes can be cancelled regardless of the thread library.
+    std::atomic<DWORD> writerThreadId{0};
+#endif
     bool inputEnded = false;
     bool stopping = false;
     void WriteLoop() {
 #ifndef __WXMSW__
         sigset_t blocked; sigemptyset(&blocked); sigaddset(&blocked, SIGPIPE); pthread_sigmask(SIG_BLOCK, &blocked, nullptr);
+#else
+        writerThreadId = GetCurrentThreadId();
 #endif
         for (;;) {
             std::string bytes;
@@ -112,7 +119,15 @@ void ChildProcess::Stop() {
         else if (!impl_->process->exited) wxProcess::Kill(static_cast<int>(impl_->pid), wxSIGKILL, wxKILL_CHILDREN);
 #else
         if (!impl_->process->exited) wxProcess::Kill(static_cast<int>(impl_->pid), wxSIGKILL, wxKILL_CHILDREN);
-        if (impl_->writer.joinable()) CancelSynchronousIo(impl_->writer.native_handle());
+        // Cancel a write that is blocked on the child's stdin pipe. The handle
+        // is opened from the writer thread id because std::thread::native_handle()
+        // is not a Win32 HANDLE with every Windows toolchain (for example
+        // MinGW-w64 with winpthreads).
+        if (impl_->writer.joinable()) {
+            const DWORD threadId = impl_->writerThreadId.load();
+            HANDLE thread = threadId ? OpenThread(THREAD_TERMINATE, FALSE, threadId) : nullptr;
+            if (thread) { CancelSynchronousIo(thread); CloseHandle(thread); }
+        }
 #endif
     }
     if (impl_->writer.joinable()) impl_->writer.join();

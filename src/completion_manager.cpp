@@ -1,4 +1,6 @@
 #include "completion_manager.h"
+#include "app_config.h"
+#include "app_paths.h"
 #include "build_config.h"
 #include "completion_popup.h"
 #include "editor_frame.h"
@@ -22,6 +24,12 @@
 #include <rapidjson/stringbuffer.h>
 #include <rapidjson/writer.h>
 #include <algorithm>
+
+#ifdef FindExecutable
+// <shellapi.h> maps FindExecutable to FindExecutableA/W on Windows, which
+// would collide with CompletionManager::FindExecutable.
+#undef FindExecutable
+#endif
 
 namespace {
 std::string Utf8(const wxString& text) {
@@ -66,7 +74,7 @@ CompletionManager::~CompletionManager() {
     timer_.Stop(); Stop();
 }
 void CompletionManager::Load() {
-    wxConfig c(wxS("SingleCode")); long mode = 0;
+    EDITOR_CONFIG(c); long mode = 0;
     c.Read(wxS("/Completion/Mode"), &mode, 0L); mode_ = static_cast<int>(wxClip(mode, 0L, 2L));
     c.Read(wxS("/Completion/Clangd"), &clangd_); c.Read(wxS("/Completion/CCompiler"), &compilerC_);
     c.Read(wxS("/Completion/CppCompiler"), &compilerCpp_); c.Read(wxS("/Completion/CStandard"), &standardC_);
@@ -78,7 +86,7 @@ void CompletionManager::Load() {
     c.Read(wxS("/Completion/InStrings"), &suggestInStrings_, false);
 }
 void CompletionManager::Save() {
-    wxConfig c(wxS("SingleCode")); c.Write(wxS("/Completion/Mode"), static_cast<long>(mode_));
+    EDITOR_CONFIG(c); c.Write(wxS("/Completion/Mode"), static_cast<long>(mode_));
     c.Write(wxS("/Completion/Clangd"), clangd_); c.Write(wxS("/Completion/CCompiler"), compilerC_);
     c.Write(wxS("/Completion/CppCompiler"), compilerCpp_); c.Write(wxS("/Completion/CStandard"), standardC_);
     c.Write(wxS("/Completion/CppStandard"), standardCpp_); c.Write(wxS("/Completion/CFlags"), flagsC_);
@@ -172,7 +180,7 @@ std::string CompletionManager::Configuration(const wxString& filename, const wxS
 }
 void CompletionManager::Start() {
     activeClangd_ = FindExecutable(clangd_.empty() ? wxS("clangd") : clangd_);
-    wxString tmp = wxFileName::CreateTempFileName(wxS("ase-lsp-"));
+    wxString tmp = CreateEditorTempPath(wxS("ase-lsp-"));
     if (tmp.empty()) { UpdateStatus(); return; }
     wxRemoveFile(tmp);
     if (!wxFileName::Mkdir(tmp, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL)) { UpdateStatus(); return; }
@@ -632,7 +640,7 @@ void CompletionManager::Settings() {
         grid = new wxFlexGridSizer(2, frame_->FromDIP(8), frame_->FromDIP(10));
         grid->AddGrowableCol(1, 1);
     };
-    wxConfig runConfig(wxS("SingleCode"));
+    EDITOR_CONFIG(runConfig);
     long runMode = 0, exitMode = 0, buildLimit = 1048576, outputLimit = 1048576;
     runConfig.Read(wxS("/Run/Mode"), &runMode, 0L); runConfig.Read(wxS("/Run/ExitMode"), &exitMode, 0L);
     runConfig.Read(wxS("/Run/BuildLimit"), &buildLimit, 1048576L); runConfig.Read(wxS("/Run/OutputLimit"), &outputLimit, 1048576L);
@@ -689,7 +697,7 @@ void CompletionManager::Settings() {
     suggestInComments_ = comments->GetValue(); suggestInStrings_ = strings->GetValue(); Save();
     // Reopen the config after Save(), so the two independent wxConfig objects
     // do not overwrite each other's changes from stale in-memory copies.
-    wxConfig runOutputConfig(wxS("SingleCode"));
+    EDITOR_CONFIG(runOutputConfig);
     runOutputConfig.Write(wxS("/Run/Mode"), static_cast<long>(runLocation->GetSelection()));
     runOutputConfig.Write(wxS("/Run/ExitMode"), static_cast<long>(exitChoice->GetSelection()));
     runOutputConfig.Write(wxS("/Run/BuildLimit"), static_cast<long>(buildSize->GetValue()) * 1024);
