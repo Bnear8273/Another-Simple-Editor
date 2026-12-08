@@ -118,19 +118,29 @@ target("another-simple-editor")
         local targetdir = target:targetdir()
         -- Runtime assets live next to the executable.
         os.cp(path.join(projectdir, "assets"), path.join(targetdir, "assets"))
-        -- Translation catalogs are optional; skip them without msgfmt.
+        -- Compile catalogs with msgfmt, or with the bundled Python fallback
+        -- where the gettext tools are not available.
         local probe = path.join(targetdir, ".msgfmt-probe")
-        local has_msgfmt = os.execv("msgfmt", {"--version"},
-                                    {try = true, stdout = probe, stderr = probe}) == 0
+        local program, prefix
+        if os.execv("msgfmt", {"--version"},
+                    {try = true, stdout = probe, stderr = probe}) == 0 then
+            program = "msgfmt"
+            prefix = {}
+        elseif os.execv("python3", {"--version"},
+                        {try = true, stdout = probe, stderr = probe}) == 0 then
+            program = "python3"
+            prefix = {path.join(projectdir, "tools", "po_to_mo.py")}
+        end
         os.tryrm(probe)
-        if has_msgfmt then
+        if program then
             for _, catalog in ipairs(os.files(path.join(projectdir, "locale", "*.po"))) do
                 local language = path.basename(catalog)
                 local directory = path.join(targetdir, "locale", language, "LC_MESSAGES")
                 os.mkdir(directory)
                 local output = path.join(directory, "another-simple-editor.mo")
                 os.tryrm(output)
-                os.execv("msgfmt", {"--check", "-o", output, catalog})
+                local argv = table.join(prefix, {"--check", "-o", output, catalog})
+                os.execv(program, argv)
             end
         end
     end)
