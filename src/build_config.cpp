@@ -1,4 +1,5 @@
 #include "build_config.h"
+#include "app_config.h"
 #include <wx/config.h>
 #include <wx/filename.h>
 #include <cstdint>
@@ -20,7 +21,7 @@ void WriteOptional(wxConfig& config, const wxString& key, const std::optional<wx
 }
 }
 BuildConfig BuildConfigStore::Global(SyntaxLanguage language) {
-    wxConfig config(wxS("SingleCode")); const wxString prefix = language == SyntaxLanguage::C ? wxS("C") : wxS("Cpp");
+    EDITOR_CONFIG(config); const wxString prefix = language == SyntaxLanguage::C ? wxS("C") : wxS("Cpp");
     BuildConfig result;
     config.Read(wxS("/Completion/") + prefix + wxS("Compiler"), &result.compiler);
     config.Read(wxS("/Completion/") + prefix + wxS("Standard"), &result.standard);
@@ -30,7 +31,7 @@ BuildConfig BuildConfigStore::Global(SyntaxLanguage language) {
 }
 FileBuildConfig BuildConfigStore::File(const wxString& path, SyntaxLanguage language) {
     if (path.empty()) return language == SyntaxLanguage::C ? untitledC : untitledCpp;
-    wxConfig config(wxS("SingleCode")); const auto group = Group(path, language); FileBuildConfig result;
+    EDITOR_CONFIG(config); const auto group = Group(path, language); FileBuildConfig result;
     ReadOptional(config, group + wxS("Compiler"), result.compiler); ReadOptional(config, group + wxS("Standard"), result.standard);
     ReadOptional(config, group + wxS("Flags"), result.flags); ReadOptional(config, group + wxS("Arguments"), result.arguments);
     ReadOptional(config, group + wxS("WorkingDirectory"), result.workingDirectory); return result;
@@ -43,7 +44,7 @@ BuildConfig BuildConfigStore::Effective(const wxString& path, SyntaxLanguage lan
 }
 void BuildConfigStore::SetFile(const wxString& path, SyntaxLanguage language, const FileBuildConfig& value) {
     if (path.empty()) { (language == SyntaxLanguage::C ? untitledC : untitledCpp) = value; return; }
-    wxConfig config(wxS("SingleCode")); const auto group = Group(path, language);
+    EDITOR_CONFIG(config); const auto group = Group(path, language);
     WriteOptional(config, group + wxS("Compiler"), value.compiler); WriteOptional(config, group + wxS("Standard"), value.standard);
     WriteOptional(config, group + wxS("Flags"), value.flags); WriteOptional(config, group + wxS("Arguments"), value.arguments);
     WriteOptional(config, group + wxS("WorkingDirectory"), value.workingDirectory); config.Flush();

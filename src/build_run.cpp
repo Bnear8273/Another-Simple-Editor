@@ -1,4 +1,6 @@
 #include "build_run.h"
+#include "app_config.h"
+#include "app_paths.h"
 #include "build_artifacts.h"
 #include "build_config.h"
 #include "child_process.h"
@@ -245,7 +247,7 @@ struct BuildRunManager::Impl : wxEvtHandler {
         if (notebook->GetPageCount() == 0 || !compilePanel->IsShown()) HideOutput();
     }
     void ShowRun() {
-        wxConfig settings(wxS("SingleCode")); settings.Read(wxS("/Run/Mode"), &runMode, 0L);
+        EDITOR_CONFIG(settings); settings.Read(wxS("/Run/Mode"), &runMode, 0L);
         if (runMode == 1) {
             int index = notebook->FindPage(runPanel);
             if (index != wxNOT_FOUND) notebook->RemovePage(index);
@@ -372,7 +374,7 @@ struct BuildRunManager::Impl : wxEvtHandler {
         frame->editor_->SetIndicatorCurrent(9); frame->editor_->IndicatorClearRange(0, frame->editor_->GetTextLength());
         source = frame->filePath_; language = frame->syntaxLanguage_; config = BuildConfigStore::Effective(source, language);
         startRun = run; changed = false; outputLog.clear(); diagnostics.clear(); utf8Pending[0].clear(); utf8Pending[1].clear();
-        wxConfig settings(wxS("SingleCode")); settings.Read(wxS("/Run/Mode"), &runMode, 0L); settings.Read(wxS("/Run/ExitMode"), &exitMode, 0L);
+        EDITOR_CONFIG(settings); settings.Read(wxS("/Run/Mode"), &runMode, 0L); settings.Read(wxS("/Run/ExitMode"), &exitMode, 0L);
         settings.Read(wxS("/Run/OutputLimit"), &outputLimit, 1048576L); settings.Read(wxS("/Run/BuildLimit"), &buildLimit, 1048576L);
         outputLimit = wxClip(outputLimit, 65536L, 104857600L); buildLimit = wxClip(buildLimit, 65536L, 104857600L);
         compiler = FindExecutable(config.compiler);
@@ -382,7 +384,7 @@ struct BuildRunManager::Impl : wxEvtHandler {
         }
         ShowBuild();
         if (compiler.empty()) { Append(compileText, _("Compiler unavailable. Check Language and Build Settings.") + wxS("\n")); compilerSettings->Show(); fileSettings->Show(); compilePanel->Layout(); EnableButtons(); return; }
-        directory = wxFileName::CreateTempFileName(wxS("ase-build-"));
+        directory = CreateEditorTempPath(wxS("ase-build-"));
         if (directory.empty()) { Append(compileText, _("Could not create a temporary directory.") + wxS("\n")); return; }
         wxRemoveFile(directory);
         if (!wxFileName::Mkdir(directory, wxS_DIR_DEFAULT, wxPATH_MKDIR_FULL)) { Append(compileText, _("Could not create a temporary directory.") + wxS("\n")); directory.clear(); return; }

@@ -71,6 +71,14 @@ endif()
 # Translation catalogs are optional at build time. The application falls back
 # to its source strings when no catalog exists for the active system locale.
 find_program(MSGFMT_EXECUTABLE msgfmt)
+if(NOT MSGFMT_EXECUTABLE)
+    # Fall back to the bundled compiler so catalogs are still built where the
+    # gettext tools are not installed (for example on Windows).
+    find_package(Python3 QUIET COMPONENTS Interpreter)
+    if(Python3_Interpreter_FOUND)
+        set(MSGFMT_EXECUTABLE "${Python3_EXECUTABLE}" "${CMAKE_CURRENT_SOURCE_DIR}/tools/po_to_mo.py")
+    endif()
+endif()
 if(MSGFMT_EXECUTABLE)
     file(GLOB TRANSLATION_FILES CONFIGURE_DEPENDS
          "${CMAKE_CURRENT_SOURCE_DIR}/locale/*.po")

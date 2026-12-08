@@ -1,4 +1,5 @@
 #include "editor_frame.h"
+#include "app_config.h"
 #include "build_run.h"
 #include "editor_theme.h"
 
@@ -79,7 +80,7 @@ void EditorFrame::ApplySystemAppearance() {
 }
 
 void EditorFrame::LoadEditorSettings() {
-    wxConfig config(wxS("SingleCode"));
+    EDITOR_CONFIG(config);
     wxString faceName;
     wxString fontInfo;
     long pointSize = editorFont_.IsOk() ? editorFont_.GetPointSize() : 10;
@@ -135,7 +136,7 @@ void EditorFrame::LoadEditorSettings() {
 }
 
 void EditorFrame::SaveEditorSettings() {
-    wxConfig config(wxS("SingleCode"));
+    EDITOR_CONFIG(config);
     config.DeleteGroup(wxS("/Editor/FontFamilies"));
     config.Write(wxS("/Editor/FontFamilies/Count"), static_cast<long>(fontFamilies_.size()));
     for (size_t i = 0; i < fontFamilies_.size(); ++i) {
@@ -263,7 +264,9 @@ void EditorFrame::OnEditorSettings(wxCommandEvent&) {
     addHeading(_("Preview"));
     auto* preview = new wxStyledTextCtrl(scroll, wxID_ANY, wxDefaultPosition,
                                          FromDIP(wxSize(320, 150)), wxBORDER_SIMPLE);
-    preview->SetText(_("Aa Bb 0123 中文"));
+    // Wide literal: a narrow one is decoded with the current locale encoding on
+    // Windows (GBK), which both breaks the catalog lookup and shows mojibake.
+    preview->SetText(_(wxS("Aa Bb 0123 中文")));
     for (int i = 0; i < preview->GetMarginCount(); ++i) preview->SetMarginWidth(i, 0);
 #ifdef __WXGTK__
     PangoFontMap* previewFontMap = pango_cairo_font_map_get_default();

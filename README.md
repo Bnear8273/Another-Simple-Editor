@@ -24,13 +24,31 @@ On a headless machine, run the tests under Xvfb, for example
 `xvfb-run -a xmake check`. The GTK tests use synthetic input and select the X11
 backend explicitly.
 
+### Runtime notes
+
+- Unexpected failures are appended to `another-simple-editor.log` next to the
+  executable instead of opening a modal dialog.
+- When the system temporary directory is not writable, completion and build
+  artifacts fall back to a `tmp` directory next to the executable.
+- Settings are stored through `wxConfig`, which uses the registry on Windows. In a
+  restricted environment where the registry is not writable, changes are not saved
+  and the log contains a single warning.
+
+### Windowless self-test
+
+`another-simple-editor --self-test [--report FILE]` builds the main window without
+showing it, writes a short pass/fail report, and exits with status 0 on success.
+It is useful to check that the application starts on a machine where no window may
+be opened.
+
 ## Localization
 
 All user-facing strings use wxWidgets' gettext translation API. The app selects
 the catalog for the system locale and falls back to the English source strings
-when no translation is installed. Translation catalogs are optional; when
-`msgfmt` is available, the build compiles `locale/*.po` next to the executable
-and `xmake install` places them under `share/locale`.
+when no translation is installed. Translation catalogs are optional: the build
+compiles `locale/*.po` next to the executable with `msgfmt`, or with the bundled
+`tools/po_to_mo.py` (Python 3) when `msgfmt` is unavailable. `xmake install`
+places the catalogs under `share/locale`.
 
 See [locale/README.md](locale/README.md) for updating and adding translations.
 
