@@ -13,6 +13,15 @@ xmake                 # build the editor
 xmake run another-simple-editor
 ```
 
+On Windows, wxWidgets is located through `--wx_sdk` or the `WXWIN` environment
+variable and must be a static build with the STC component; Oniguruma is built
+from `vendor/oniguruma`.
+
+```sh
+xmake f -y --toolchain=mingw -a x64 --wx_sdk=C:/wxWidgets-3.2.8
+xmake
+```
+
 The executable is named `another-simple-editor` and is written to
 `build/<platform>/<arch>/<mode>/` by default.
 

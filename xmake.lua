@@ -16,7 +16,65 @@ set_languages("c11", "c++17")
 
 add_rules("mode.debug", "mode.release")
 
+-- On Windows wxWidgets is a regular installation pointed to by --wx_sdk or the
+-- WXWIN environment variable, and Oniguruma is built from vendor/oniguruma.
+-- Elsewhere both are located through wx-config and pkg-config.
+option("wx_sdk")
+    set_showmenu(true)
+    set_description("wxWidgets root directory (defaults to the WXWIN environment variable)")
+option_end()
+
 -- TextMate grammars link the system Oniguruma.
+if is_plat("windows") then
+    target("onig")
+        set_kind("static")
+        -- Same source list as vendor/oniguruma/CMakeLists.txt. The remaining
+        -- data tables are included by these files and cannot be compiled alone.
+        add_files(
+            "vendor/oniguruma/src/regerror.c", "vendor/oniguruma/src/regparse.c",
+            "vendor/oniguruma/src/regext.c", "vendor/oniguruma/src/regcomp.c",
+            "vendor/oniguruma/src/regexec.c", "vendor/oniguruma/src/reggnu.c",
+            "vendor/oniguruma/src/regenc.c", "vendor/oniguruma/src/regsyntax.c",
+            "vendor/oniguruma/src/regtrav.c", "vendor/oniguruma/src/regversion.c",
+            "vendor/oniguruma/src/st.c", "vendor/oniguruma/src/onig_init.c",
+            "vendor/oniguruma/src/unicode.c", "vendor/oniguruma/src/ascii.c",
+            "vendor/oniguruma/src/utf8.c", "vendor/oniguruma/src/utf16_be.c",
+            "vendor/oniguruma/src/utf16_le.c", "vendor/oniguruma/src/utf32_be.c",
+            "vendor/oniguruma/src/utf32_le.c", "vendor/oniguruma/src/euc_jp.c",
+            "vendor/oniguruma/src/sjis.c", "vendor/oniguruma/src/iso8859_1.c",
+            "vendor/oniguruma/src/iso8859_2.c", "vendor/oniguruma/src/iso8859_3.c",
+            "vendor/oniguruma/src/iso8859_4.c", "vendor/oniguruma/src/iso8859_5.c",
+            "vendor/oniguruma/src/iso8859_6.c", "vendor/oniguruma/src/iso8859_7.c",
+            "vendor/oniguruma/src/iso8859_8.c", "vendor/oniguruma/src/iso8859_9.c",
+            "vendor/oniguruma/src/iso8859_10.c", "vendor/oniguruma/src/iso8859_11.c",
+            "vendor/oniguruma/src/iso8859_13.c", "vendor/oniguruma/src/iso8859_14.c",
+            "vendor/oniguruma/src/iso8859_15.c", "vendor/oniguruma/src/iso8859_16.c",
+            "vendor/oniguruma/src/euc_tw.c", "vendor/oniguruma/src/euc_kr.c",
+            "vendor/oniguruma/src/big5.c", "vendor/oniguruma/src/gb18030.c",
+            "vendor/oniguruma/src/koi8_r.c", "vendor/oniguruma/src/cp1251.c",
+            "vendor/oniguruma/src/euc_jp_prop.c", "vendor/oniguruma/src/sjis_prop.c",
+            "vendor/oniguruma/src/unicode_unfold_key.c",
+            "vendor/oniguruma/src/unicode_fold1_key.c",
+            "vendor/oniguruma/src/unicode_fold2_key.c",
+            "vendor/oniguruma/src/unicode_fold3_key.c",
+            "vendor/oniguruma/src/regposix.c", "vendor/oniguruma/src/regposerr.c")
+        add_includedirs("vendor/oniguruma/src", {public = true})
+        add_defines("HAVE_CONFIG_H", "USE_POSIX_API", "USE_BINARY_COMPATIBLE_POSIX_API")
+        on_load(function (target)
+            -- Oniguruma ships a ready-made Windows configuration header.
+            local dir = path.join(os.projectdir(), "build", "oniguruma")
+            os.mkdir(dir)
+            local header = path.join(dir, "config.h")
+            if not os.isfile(header) then
+                os.cp(path.join(os.projectdir(), "vendor/oniguruma/src/config.h.win64"), header)
+            end
+            target:add("includedirs", dir, {public = true})
+        end)
+        on_install(function (target)
+            -- Internal static library; only the editor binary is installed.
+        end)
+end
+
 target("textmate")
     set_kind("static")
     add_files("vendor/textmate/src/*.cpp")
@@ -25,7 +83,13 @@ target("textmate")
                  "vendor/textmate/src/syntax_highlighter.cpp")
     add_includedirs("vendor/textmate/src", {public = true})
     add_includedirs("vendor/rapidjson/include", {public = true})
+    if is_plat("windows") then
+        add_deps("onig")
+    end
     on_load(function (target)
+        if is_plat("windows") then
+            return
+        end
         import("lib.detect.find_program")
         local pkg = find_program("pkg-config")
         if not pkg then
@@ -90,6 +154,30 @@ target("editor-core")
         add_syslinks("pthread")
     end
     on_load(function (target)
+        if is_plat("windows") then
+            -- A static wxWidgets build: point at it with --wx_sdk or WXWIN.
+            local root = get_config("wx_sdk") or os.getenv("WXWIN")
+            if not root then
+                raise("wxWidgets not found: pass --wx_sdk=<dir> or set the WXWIN environment variable")
+            end
+            local msvc = get_config("toolchain") == "msvc"
+            local libdir = msvc and "lib/vc_x64_lib" or "lib/gcc_lib"
+            if not os.isdir(path.join(root, libdir)) then
+                libdir = msvc and "lib/gcc_lib" or "lib/vc_x64_lib"
+            end
+            target:add("includedirs", path.join(root, "include"), {public = true})
+            target:add("includedirs", path.join(root, libdir, "mswu"), {public = true})
+            target:add("defines", "__WXMSW__", "_UNICODE", "UNICODE", "wxUSE_GUI=1", {public = true})
+            target:add("linkdirs", path.join(root, libdir), {public = true})
+            -- Order matters for a static wxWidgets: dependants before their deps.
+            target:add("links", "wxmsw32u_stc", "wxscintilla", "wxmsw32u_core", "wxbase32u",
+                       "wxpng", "wxjpeg", "wxtiff", "wxzlib", "wxregexu", "wxexpat", {public = true})
+            target:add("syslinks", "ole32", "oleaut32", "uuid", "gdi32", "comdlg32", "shell32",
+                       "advapi32", "user32", "kernel32", "winspool", "comctl32", "ws2_32",
+                       "wininet", "oleacc", "uxtheme", "gdiplus", "msimg32", "winmm",
+                       "shlwapi", "version", "rpcrt4", "imm32", {public = true})
+            return
+        end
         import("lib.detect.find_program")
         local wx = find_program("wx-config")
         if not wx then
