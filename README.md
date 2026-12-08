@@ -4,23 +4,33 @@ A lightweight wxWidgets text editor with open, save, and save-as support.
 
 ## Build
 
-Requires wxWidgets 3.2 or newer (including the STC component) and CMake.
+Requires xmake, wxWidgets 3.2 or newer (including the STC component), and
+Oniguruma. On Linux, the GTK development packages are needed as well.
 
 ```sh
-cmake -S . -B build
-cmake --build build
+xmake f -y            # configure; add -m debug for a debug build
+xmake                 # build the editor
+xmake run another-simple-editor
 ```
 
-The executable is named `another-simple-editor`. On Linux, `wx-config` can provide
-the wxWidgets build configuration.
+The executable is named `another-simple-editor` and is written to
+`build/<platform>/<arch>/<mode>/` by default.
+
+```sh
+xmake check           # build and run the test suite
+```
+
+On a headless machine, run the tests under Xvfb, for example
+`xvfb-run -a xmake check`. The GTK tests use synthetic input and select the X11
+backend explicitly.
 
 ## Localization
 
 All user-facing strings use wxWidgets' gettext translation API. The app selects
 the catalog for the system locale and falls back to the English source strings
 when no translation is installed. Translation catalogs are optional; when
-`msgfmt` is available, CMake compiles `locale/*.po` and installs them under
-`${CMAKE_INSTALL_DATADIR}/locale`.
+`msgfmt` is available, the build compiles `locale/*.po` next to the executable
+and `xmake install` places them under `share/locale`.
 
 See [locale/README.md](locale/README.md) for updating and adding translations.
 
