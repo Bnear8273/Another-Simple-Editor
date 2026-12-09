@@ -66,8 +66,10 @@ struct PreloadCache {
 };
 
 PreloadCache& Cache() {
-    static PreloadCache cache;
-    return cache;
+    // Intentionally leaked: a theme build may still be running at shutdown and
+    // joining it would block the application exit.
+    static PreloadCache* cache = new PreloadCache();
+    return *cache;
 }
 
 std::string ThemeKey(const wxString& themeFile) {
@@ -275,8 +277,7 @@ bool TextMateHighlighter::SetLanguage(SyntaxLanguage language,
     auto prepared = FindPrepared(themeFile);
     if (!prepared && !IsThemeFailed(themeFile)) {
         Preload(themeFile);
-        impl_->editor->SetLexer(wxSTC_LEX_NULL);
-        return false;
+        prepared = FindPrepared(themeFile);
     }
     const char* scope = language == SyntaxLanguage::C ? "source.c" :
                         language == SyntaxLanguage::Cpp ? "source.cpp" : "source.rust";

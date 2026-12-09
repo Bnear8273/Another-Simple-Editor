@@ -199,14 +199,19 @@ void EditorFrame::ApplySyntaxHighlighting() {
     const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
     const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
     const auto& theme = ResolveEditorTheme(themeId_, systemDark);
-    if (syntaxLanguage_ != SyntaxLanguage::PlainText && !TextMateHighlighter::IsThemeReady(theme.textMateFile) &&
+    // Apply the built-in lexers immediately; the TextMate theme replaces them
+    // once its background build finishes.
+    if (syntaxLanguage_ != SyntaxLanguage::PlainText &&
+        !TextMateHighlighter::IsThemeReady(theme.textMateFile) &&
         !TextMateHighlighter::IsThemeFailed(theme.textMateFile)) {
         TextMateHighlighter::Preload(theme.textMateFile);
-        if (!syntaxWarmupTimer_.IsRunning()) syntaxWarmupTimer_.Start(30);
-        return;
+        if (!syntaxWarmupTimer_.IsRunning()) {
+            syntaxWarmupAttempts_ = 0;
+            syntaxWarmupTimer_.Start(250);
+        }
     }
-    syntaxWarmupTimer_.Stop();
     highlighter_->SetLanguage(syntaxLanguage_, theme.textMateFile, theme.dark);
+    if (completion_ && syntaxLanguage_ != SyntaxLanguage::PlainText) completion_->SyntaxReady();
 }
 
 void EditorFrame::OnSyntaxWarmupTimer(wxTimerEvent&) {
@@ -218,6 +223,9 @@ void EditorFrame::OnSyntaxWarmupTimer(wxTimerEvent&) {
         syntaxWarmupTimer_.Stop();
         ApplySyntaxHighlighting();
         if (completion_) completion_->SyntaxReady();
+    } else if (++syntaxWarmupAttempts_ > 20) {
+        // Give up after a few seconds and keep the built-in lexers.
+        syntaxWarmupTimer_.Stop();
     }
 }
 

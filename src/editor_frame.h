@@ -23,6 +23,7 @@ private:
     std::unique_ptr<CompletionManager> completion_;
     std::unique_ptr<BuildRunManager> buildRun_;
     wxTimer syntaxWarmupTimer_;
+    int syntaxWarmupAttempts_ = 0;
     wxFont editorFont_;
     wxArrayString fontFamilies_;
     wxArrayString pixelFontFamilies_;
