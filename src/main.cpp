@@ -87,18 +87,22 @@ public:
 
         bool selfTest = false;
         wxString reportPath;
+        wxString fileToOpen;
         for (int i = 1; i < argc; ++i) {
             const wxString arg = argv[i];
             if (arg == wxS("--self-test")) {
                 selfTest = true;
             } else if (arg == wxS("--report") && i + 1 < argc) {
                 reportPath = argv[++i];
+            } else if (!arg.StartsWith(wxS("-"))) {
+                fileToOpen = arg;
             }
         }
 
         auto* frame = new EditorFrame;
         if (!selfTest) {
             frame->Show();
+            if (!fileToOpen.empty()) frame->OpenPath(fileToOpen);
             return true;
         }
 

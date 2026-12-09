@@ -22,6 +22,27 @@ bool EditorFrame::ConfirmSaveChanges() {
     return true;
 }
 
+bool EditorFrame::OpenPath(const wxString& path) {
+    loading_ = true;
+    const bool loaded = editor_->LoadFile(path);
+    loading_ = false;
+    if (!loaded) {
+        return false;
+    }
+
+    BuildConfigStore::ClearUntitled();
+    filePath_ = path;
+    if (buildRun_) buildRun_->DocumentChanged();
+    manualLanguageSelection_ = false;
+    UpdateSyntaxLanguage(filePath_);
+    editor_->EmptyUndoBuffer();
+    editor_->SetSavePoint();
+    editor_->SetInsertionPoint(0);
+    UpdateLineNumberWidth();
+    UpdateTitle();
+    return true;
+}
+
 void EditorFrame::OnOpen(wxCommandEvent&) {
     if (!ConfirmSaveChanges()) {
         return;
@@ -34,26 +55,10 @@ void EditorFrame::OnOpen(wxCommandEvent&) {
         return;
     }
 
-    const wxString selectedPath = dialog.GetPath();
-    loading_ = true;
-    const bool loaded = editor_->LoadFile(selectedPath);
-    loading_ = false;
-    if (!loaded) {
+    if (!OpenPath(dialog.GetPath())) {
         wxMessageBox(_("Could not read the selected file."), _("Open Failed"),
                      wxOK | wxICON_ERROR, this);
-        return;
     }
-
-    BuildConfigStore::ClearUntitled();
-    filePath_ = selectedPath;
-    if (buildRun_) buildRun_->DocumentChanged();
-    manualLanguageSelection_ = false;
-    UpdateSyntaxLanguage(filePath_);
-    editor_->EmptyUndoBuffer();
-    editor_->SetSavePoint();
-    editor_->SetInsertionPoint(0);
-    UpdateLineNumberWidth();
-    UpdateTitle();
 }
 
 void EditorFrame::OnSave(wxCommandEvent&) { SaveCurrentFile(); }

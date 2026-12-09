@@ -15,6 +15,9 @@ public:
     EditorFrame();
     ~EditorFrame() override;
 
+    // Opens a file chosen outside the frame (command line, tests).
+    bool OpenPath(const wxString& path);
+
 private:
     friend class BuildRunManager;
     friend class BuildRunTest;
