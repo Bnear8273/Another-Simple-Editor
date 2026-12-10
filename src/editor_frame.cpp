@@ -211,6 +211,7 @@ void EditorFrame::ApplySyntaxHighlighting() {
         }
     }
     highlighter_->SetLanguage(syntaxLanguage_, theme.textMateFile, theme.dark);
+    wxLogMessage(wxS("highlight: lang=%d lexer=%d"), static_cast<int>(syntaxLanguage_), editor_->GetLexer());
     if (completion_ && syntaxLanguage_ != SyntaxLanguage::PlainText) completion_->SyntaxReady();
 }
 

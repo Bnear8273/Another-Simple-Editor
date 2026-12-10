@@ -274,11 +274,18 @@ bool TextMateHighlighter::SetLanguage(SyntaxLanguage language,
         return true;
     }
 
+#ifdef __WXMSW__
+    // Building the TextMate registry inside the editor is not reliable on
+    // Windows: the theme can end up without a usable colour table, which leaves
+    // every token black. Use the built-in lexers there instead.
+    std::shared_ptr<PreparedTheme> prepared;
+#else
     auto prepared = FindPrepared(themeFile);
     if (!prepared && !IsThemeFailed(themeFile)) {
         Preload(themeFile);
         prepared = FindPrepared(themeFile);
     }
+#endif
     const char* scope = language == SyntaxLanguage::C ? "source.c" :
                         language == SyntaxLanguage::Cpp ? "source.cpp" : "source.rust";
     if (prepared && prepared->grammars.count(scope) && prepared->grammars.at(scope)) {
