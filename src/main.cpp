@@ -82,8 +82,16 @@ public:
         wxLocale::AddCatalogLookupPathPrefix(executableDir + wxS("/locale"));
         wxLocale::AddCatalogLookupPathPrefix(executableDir + wxS("/../share/locale"));
 
-        locale_.Init(wxLANGUAGE_DEFAULT);
-        locale_.AddCatalog(wxS("another-simple-editor"));
+        // Select the translation catalog through wxTranslations instead of
+        // wxLocale: wxLocale::Init changes the process C locale, and with a
+        // non-English locale MinGW's std::istringstream blocks inside the
+        // TextMate theme constructor.
+        auto* translations = new wxTranslations();
+        translations->SetLanguage(wxLANGUAGE_DEFAULT);
+        translations->AddStdCatalog();
+        translations->AddCatalog(wxS("another-simple-editor"));
+        wxTranslations::Set(translations);
+        localeName_ = wxLocale::GetLanguageName(wxLocale::GetSystemLanguage());
 
         bool selfTest = false;
         wxString reportPath;
@@ -169,7 +177,7 @@ private:
         }
         const wxString previewText = _(wxS("Aa Bb 0123 中文"));
         report << wxS("preview_text: ") << EscapeNonAscii(previewText) << wxS("\n");
-        report << wxS("locale: ") << locale_.GetCanonicalName() << wxS("\n");
+        report << wxS("locale: ") << localeName_ << wxS("\n");
         const wxString translated = wxGetTranslation(wxS("Another Simple Editor"));
         report << wxS("ui_title: ") << EscapeNonAscii(translated) << wxS("\n");
         report << wxS("ui_title_utf8: ") << HexBytes(translated) << wxS("\n");
@@ -208,7 +216,7 @@ private:
         return report;
     }
 
-    wxLocale locale_;
+    wxString localeName_;
     static inline bool logInstalled_ = false;
     bool selfTest_ = false;
     bool passed_ = false;
