@@ -15,10 +15,13 @@
 #include <wx/scrolwin.h>
 #include <wx/spinctrl.h>
 #include <wx/statline.h>
+#include <wx/splitter.h>
+#include <wx/panel.h>
 #include <functional>
 #include <memory>
 #ifdef __WXMSW__
 #include <wx/msw/wrapwin.h>
+#include <uxtheme.h>
 #include <wx/fontutil.h>
 #endif
 #ifdef __WXGTK__
@@ -27,10 +30,33 @@
 #include "pixel_font_rendering.h"
 #endif
 
+namespace {
+#ifdef __WXMSW__
+// Classic Win32 frames keep a light title bar unless asked otherwise.
+void ApplyDarkTitleBar(wxWindow* window, bool dark) {
+    using DwmSetWindowAttributeFn = HRESULT(WINAPI*)(HWND, DWORD, LPCVOID, DWORD);
+    static const auto setAttribute = [] {
+        HMODULE module = LoadLibraryW(L"dwmapi.dll");
+        return module ? reinterpret_cast<DwmSetWindowAttributeFn>(
+                            GetProcAddress(module, "DwmSetWindowAttribute"))
+                      : nullptr;
+    }();
+    if (!setAttribute || !window) return;
+    const BOOL value = dark ? TRUE : FALSE;
+    setAttribute(static_cast<HWND>(window->GetHWND()), 20, &value, sizeof(value));
+}
+#else
+void ApplyDarkTitleBar(wxWindow*, bool) {}
+#endif
+}  // namespace
+
 void EditorFrame::ApplySystemAppearance() {
+    const EditorTheme& activeTheme = ResolveEditorTheme(themeId_, IsSystemDarkMode());
+    const bool dark = activeTheme.dark;
     const wxColour systemBackground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const wxColour background = systemBackground;
-    const wxColour foreground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
+    const wxColour background = dark ? wxColour(30, 30, 30) : systemBackground;
+    const wxColour foreground = dark ? wxColour(212, 212, 212)
+                                     : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
     constexpr double gutterTint = 0.16;
     const wxColour gutter(
         static_cast<unsigned char>(background.Red() * (1.0 - gutterTint) +
@@ -76,6 +102,25 @@ void EditorFrame::ApplySystemAppearance() {
     ApplyPixelFontRendering();
 #endif
     editor_->Refresh();
+    SetBackgroundColour(background);
+    if (wxWindow* parent = editor_->GetParent()) parent->SetBackgroundColour(background);
+    for (wxWindow* child : GetChildren()) {
+        if (wxDynamicCast(child, wxPanel) || wxDynamicCast(child, wxSplitterWindow)) {
+            child->SetBackgroundColour(background);
+            child->Refresh();
+        }
+    }
+    if (wxStatusBar* bar = GetStatusBar()) {
+        bar->SetBackgroundColour(background);
+        bar->SetForegroundColour(foreground);
+#ifdef __WXMSW__
+        if (dark) {
+            SetWindowTheme(static_cast<HWND>(bar->GetHWND()), L"DarkMode_Explorer", nullptr);
+        }
+#endif
+        bar->Refresh();
+    }
+    ApplyDarkTitleBar(this, dark);
     if (buildRun_) buildRun_->ApplyAppearance();
 }
 

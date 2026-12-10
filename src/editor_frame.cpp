@@ -97,8 +97,7 @@ EditorFrame::EditorFrame()
     editorFont_ = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
     LoadEditorSettings();
     ApplySystemAppearance();
-    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
+    const bool systemDark = IsSystemDarkMode();
     TextMateHighlighter::Preload(ResolveEditorTheme(themeId_, systemDark).textMateFile);
 
     auto* statusBar = CreateStatusBar(4);
@@ -196,8 +195,7 @@ void EditorFrame::UpdateSyntaxLanguage(const wxString& path) {
 }
 
 void EditorFrame::ApplySyntaxHighlighting() {
-    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
+    const bool systemDark = IsSystemDarkMode();
     const auto& theme = ResolveEditorTheme(themeId_, systemDark);
     // Apply the built-in lexers immediately; the TextMate theme replaces them
     // once its background build finishes.
@@ -215,8 +213,7 @@ void EditorFrame::ApplySyntaxHighlighting() {
 }
 
 void EditorFrame::OnSyntaxWarmupTimer(wxTimerEvent&) {
-    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
-    const bool systemDark = background.Red() + background.Green() + background.Blue() < 384;
+    const bool systemDark = IsSystemDarkMode();
     const auto& theme = ResolveEditorTheme(themeId_, systemDark);
     if (TextMateHighlighter::IsThemeReady(theme.textMateFile) ||
         TextMateHighlighter::IsThemeFailed(theme.textMateFile)) {

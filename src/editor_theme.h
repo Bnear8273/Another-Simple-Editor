@@ -13,4 +13,7 @@ struct EditorTheme {
 };
 
 const std::vector<EditorTheme>& AvailableEditorThemes();
+
+// True when the desktop is using its dark appearance.
+bool IsSystemDarkMode();
 const EditorTheme& ResolveEditorTheme(const wxString& id, bool systemDark);
