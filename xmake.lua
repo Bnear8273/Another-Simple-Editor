@@ -169,9 +169,37 @@ target("editor-core")
             target:add("includedirs", path.join(root, libdir, "mswu"), {public = true})
             target:add("defines", "__WXMSW__", "_UNICODE", "UNICODE", "wxUSE_GUI=1", {public = true})
             target:add("linkdirs", path.join(root, libdir), {public = true})
+            -- Take the release number from the installed libraries so that both
+            -- the 3.2 and 3.3 layouts work; 3.3 also needs Lexilla, WebP and
+            -- LunaSVG.
+            local version = "32"
+            for _, file in ipairs(os.files(path.join(root, libdir, "libwxmsw*u_core.*"))) do
+                local found = path.filename(file):match("wxmsw(%d+)u_core")
+                if found then
+                    version = found
+                end
+            end
+            local msw = "wxmsw" .. version .. "u"
             -- Order matters for a static wxWidgets: dependants before their deps.
-            target:add("links", "wxmsw32u_stc", "wxscintilla", "wxmsw32u_core", "wxbase32u",
-                       "wxpng", "wxjpeg", "wxtiff", "wxzlib", "wxregexu", "wxexpat", {public = true})
+            local function has_lib(name)
+                return #os.files(path.join(root, libdir, "*" .. name .. ".*")) > 0
+            end
+            local links = {msw .. "_stc", "wxscintilla"}
+            if has_lib("wxlexilla") then
+                table.insert(links, "wxlexilla")
+            end
+            table.insert(links, msw .. "_core")
+            table.insert(links, "wxbase" .. version .. "u")
+            if has_lib("wxwebp") then
+                table.insert(links, "wxwebp")
+            end
+            for _, name in ipairs({"wxpng", "wxjpeg", "wxtiff", "wxzlib", "wxregexu", "wxexpat"}) do
+                table.insert(links, name)
+            end
+            if has_lib("wxlunasvg") then
+                table.insert(links, "wxlunasvg")
+            end
+            target:add("links", table.unpack(links), {public = true})
             target:add("syslinks", "ole32", "oleaut32", "uuid", "gdi32", "comdlg32", "shell32",
                        "advapi32", "user32", "kernel32", "winspool", "comctl32", "ws2_32",
                        "wininet", "oleacc", "uxtheme", "gdiplus", "msimg32", "winmm",
