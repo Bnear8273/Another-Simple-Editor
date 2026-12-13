@@ -2,6 +2,7 @@
 #include "build_run.h"
 #include "build_config.h"
 
+#include <wx/file.h>
 #include <wx/filedlg.h>
 #include <wx/filename.h>
 
@@ -94,8 +95,14 @@ bool EditorFrame::SaveFileAs() {
 }
 
 bool EditorFrame::WriteFile(const wxString& path) {
-    if (!editor_->SaveFile(path)) {
-        wxMessageBox(_("Could not save to the selected location."),
+    const wxScopedCharBuffer utf8 = editor_->GetText().utf8_str();
+    wxFile file(path, wxFile::write);
+    const bool ok = file.IsOpened() &&
+                    (utf8.length() == 0 || file.Write(utf8.data(), utf8.length()) == utf8.length()) &&
+                    file.Close();
+    if (!ok) {
+        wxMessageBox(_("Could not save to the selected location.") +
+                         wxString::Format(wxS("\n%s"), wxSysErrorMsg()),
                      _("Save Failed"), wxOK | wxICON_ERROR, this);
         return false;
     }
