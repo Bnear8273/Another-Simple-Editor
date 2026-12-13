@@ -233,6 +233,7 @@ void CompletionManager::LaunchClangd() {
         args.Add(wxS("--enable-config=0")); args.Add(wxS("--compile-commands-dir=") + temporaryDirectory_);
         args.Add(wxS("--header-insertion-decorators=0"));
         args.Add(wxS("--completion-style=detailed")); args.Add(wxS("--function-arg-placeholders=1"));
+        args.Add(wxS("--limit-results=500"));
         if (!addIncludes_) args.Add(wxS("--header-insertion=never"));
         if (!activeCompiler_.empty()) args.Add(wxS("--query-driver=") + activeCompiler_);
         const auto uri = Utf8(wxFileSystem::FileNameToURL(wxFileName(activeFilename_)));
@@ -421,8 +422,10 @@ void CompletionManager::RefreshVisible(int caret, int prefixStart) {
         wxString label = Wx(item.label);
         label.Replace(wxS("\r"), wxS(" ")); label.Replace(wxS("\n"), wxS(" ")); label.Replace(wxS("\t"), wxS(" "));
         label.Trim(true).Trim(false);
-        const wxString kind = CompletionKind(item.kind);
-        if (!kind.empty()) label += wxS("  [") + kind + wxS("]");
+        if (!item.filterText.empty() && label.Contains(wxS("<")) && !label.StartsWith(wxS("<"))) {
+            label = Wx(item.filterText);
+            label.Trim(true).Trim(false);
+        }
         if (!item.detail.empty()) {
             wxString detail = Wx(item.detail);
             detail.Replace(wxS("\r"), wxS(" ")); detail.Replace(wxS("\n"), wxS(" ")); detail.Replace(wxS("\t"), wxS(" "));
