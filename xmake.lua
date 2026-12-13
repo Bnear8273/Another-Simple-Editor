@@ -16,6 +16,7 @@ set_languages("c11", "c++17")
 set_encodings("utf-8")
 
 add_rules("mode.debug", "mode.release")
+add_cxflags(is_mode("debug") and "/MTd" or "/MT", {tools = "cl"})
 
 -- On Windows wxWidgets is a regular installation pointed to by --wx_sdk or the
 -- WXWIN environment variable, and Oniguruma is built from vendor/oniguruma.
