@@ -199,7 +199,7 @@ target("editor-core")
             if has_lib("wxlunasvg") then
                 table.insert(links, "wxlunasvg")
             end
-            target:add("links", table.unpack(links), {public = true})
+            target:add("links", links, {public = true})
             target:add("syslinks", "ole32", "oleaut32", "uuid", "gdi32", "comdlg32", "shell32",
                        "advapi32", "user32", "kernel32", "winspool", "comctl32", "ws2_32",
                        "wininet", "oleacc", "uxtheme", "gdiplus", "msimg32", "winmm",
