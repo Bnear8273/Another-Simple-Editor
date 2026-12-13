@@ -27,8 +27,10 @@ std::optional<int> Score(const wxString& query, const wxString& candidate, bool 
             ++i;
         }
         if (i != qlow.length()) return {};
-        if (low.StartsWith(qlow)) score += 20;
-        if (low == qlow) score += 20;
+        if (low.StartsWith(qlow)) score += 30;
+        if (low == qlow) score += 40;
+        if (candidate.StartsWith(query)) score += 4;
+        score -= static_cast<int>(candidate.length() - query.length());
         return score;
     }
     const int invalid = std::numeric_limits<int>::min() / 2;
@@ -54,8 +56,10 @@ std::optional<int> Score(const wxString& query, const wxString& candidate, bool 
     const int score = *std::max_element(prev.begin(), prev.end());
     if (score == invalid) return {};
     int result = score;
-    if (low.StartsWith(qlow)) result += 20;
-    if (low == qlow) result += 20;
+    if (low.StartsWith(qlow)) result += 30;
+    if (low == qlow) result += 40;
+    if (candidate.StartsWith(query)) result += 4;
+    result -= static_cast<int>(candidate.length() - query.length());
     return result;
 }
 }

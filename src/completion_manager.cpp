@@ -411,10 +411,18 @@ void CompletionManager::RefreshVisible(int caret, int prefixStart) {
     items_.clear(); labels_.clear();
     for (const auto index : ranked) {
         const auto& item = cachedItems_[index];
-        wxString label = Wx(item.label); label.Replace(wxS("\n"), wxS(" "));
+        wxString label = Wx(item.label);
+        label.Replace(wxS("\r"), wxS(" ")); label.Replace(wxS("\n"), wxS(" ")); label.Replace(wxS("\t"), wxS(" "));
+        label.Trim(true).Trim(false);
         const wxString kind = CompletionKind(item.kind);
         if (!kind.empty()) label += wxS("  [") + kind + wxS("]");
-        if (!item.detail.empty()) { wxString detail = Wx(item.detail); detail.Replace(wxS("\n"), wxS(" ")); label += wxS("  ") + detail; }
+        if (!item.detail.empty()) {
+            wxString detail = Wx(item.detail);
+            detail.Replace(wxS("\r"), wxS(" ")); detail.Replace(wxS("\n"), wxS(" ")); detail.Replace(wxS("\t"), wxS(" "));
+            detail.Trim(true).Trim(false);
+            if (!detail.empty()) label += wxS("  ") + detail;
+        }
+        if (label.length() > 100) label = label.Left(97) + wxS("...");
         if (label.empty() || labels_.size() >= 500) continue;
         labels_.push_back(label); items_.push_back(item);
     }

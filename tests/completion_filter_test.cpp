@@ -23,6 +23,11 @@ int main() {
     std::vector<lsp::CompletionItem> items{Item("recursive_timed_mutex", "000"), Item("return", "999"), Item("co_return", "001")};
     auto ranked = RankCompletions(items, "ret", 3, "ret", 3, 0);
     Check(!ranked.empty() && items[ranked[0]].label == "return", "match quality outranks sortText");
+    items = {Item("string_view_literals", "000"), Item("string_view", "001"), Item("stringbuf", "002"), Item("string", "999"), Item("to_string", "003")};
+    ranked = RankCompletions(items, "strin", 5, "strin", 5, 0);
+    Check(ranked.size() == 5 && items[ranked[0]].label == "string" && items[ranked[1]].label == "stringbuf" &&
+          items[ranked[2]].label == "string_view" && items[ranked[4]].label == "to_string",
+          "shorter exact-prefix candidates outrank longer prefix and non-prefix matches");
     items = {Item("cout"), Item("std::cout"), Item("unrelated")};
     items[0].textEdit = lsp::TextEdit{{{0,5},{0,8}}, "cout"};
     items[1].textEdit = lsp::TextEdit{{{0,0},{0,8}}, "std::cout"};

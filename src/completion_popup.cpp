@@ -100,11 +100,19 @@ bool CompletionPopup::Update(const std::vector<wxString>& labels, int prefixStar
     if (index == wxNOT_FOUND) { index = 0; impl_->manuallySelected = false; }
     impl_->list->SetSelection(index);
     impl_->list->Thaw();
+    const int lineHeight = impl_->editor->TextHeight(impl_->editor->LineFromPosition(prefixStart));
+    const int rows = wxMin(8, static_cast<int>(labels.size()));
+    int maxTextWidth = 0;
+    const size_t sampleCount = wxMin<size_t>(25, labels.size());
+    for (size_t i = 0; i < sampleCount; ++i)
+        maxTextWidth = wxMax(maxTextWidth, impl_->list->GetTextExtent(labels[i]).GetWidth());
+    const int scrollWidth = wxMax(0, wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, impl_->list));
+    const int width = wxClip(maxTextWidth + scrollWidth + impl_->editor->FromDIP(24),
+        impl_->editor->FromDIP(360), impl_->editor->FromDIP(720));
+    const int height = wxMax(impl_->editor->FromDIP(50), lineHeight * rows + impl_->editor->FromDIP(12));
+    impl_->window->SetSize(width, height);
+    impl_->window->Layout();
     if (!Active()) {
-        const int lineHeight = impl_->editor->TextHeight(impl_->editor->LineFromPosition(prefixStart));
-        const int rows = wxMin(8, static_cast<int>(labels.size()));
-        impl_->window->SetSize(impl_->editor->FromDIP(500), wxMax(impl_->editor->FromDIP(50), lineHeight * rows + impl_->editor->FromDIP(12)));
-        impl_->window->Layout();
         if (!impl_->Anchor(prefixStart)) { Hide(); return false; }
     }
     return true;
