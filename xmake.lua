@@ -13,6 +13,7 @@
 set_project("another-simple-editor")
 set_version("0.1.0")
 set_languages("c11", "c++17")
+set_encodings("utf-8")
 
 add_rules("mode.debug", "mode.release")
 
@@ -59,6 +60,7 @@ if is_plat("windows") then
             "vendor/oniguruma/src/unicode_fold3_key.c",
             "vendor/oniguruma/src/regposix.c", "vendor/oniguruma/src/regposerr.c")
         add_includedirs("vendor/oniguruma/src", {public = true})
+        add_defines("ONIG_STATIC", {public = true})
         add_defines("HAVE_CONFIG_H", "USE_POSIX_API", "USE_BINARY_COMPATIBLE_POSIX_API")
         on_load(function (target)
             -- Oniguruma ships a ready-made Windows configuration header.
@@ -160,7 +162,7 @@ target("editor-core")
             if not root then
                 raise("wxWidgets not found: pass --wx_sdk=<dir> or set the WXWIN environment variable")
             end
-            local msvc = get_config("toolchain") == "msvc"
+            local msvc = (get_config("toolchain") or "msvc") == "msvc"
             local libdir = msvc and "lib/vc_x64_lib" or "lib/gcc_lib"
             if not os.isdir(path.join(root, libdir)) then
                 libdir = msvc and "lib/gcc_lib" or "lib/vc_x64_lib"
@@ -173,7 +175,7 @@ target("editor-core")
             -- the 3.2 and 3.3 layouts work; 3.3 also needs Lexilla, WebP and
             -- LunaSVG.
             local version = "32"
-            for _, file in ipairs(os.files(path.join(root, libdir, "libwxmsw*u_core.*"))) do
+            for _, file in ipairs(os.files(path.join(root, libdir, "*wxmsw*u_core.*"))) do
                 local found = path.filename(file):match("wxmsw(%d+)u_core")
                 if found then
                     version = found
@@ -232,7 +234,8 @@ target("another-simple-editor")
         add_files("assets/app.rc")
         -- Keep the MinGW runtime inside the executable, so it starts without
         -- libstdc++-6.dll and friends next to it.
-        add_ldflags("-static", {force = true})
+        add_ldflags("-static", "-mwindows", {tools = {"gcc", "gxx"}, force = true})
+        add_ldflags("/SUBSYSTEM:WINDOWS", {tools = "link", force = true})
     end
     add_deps("editor-core", "gtk-flags")
     after_build(function (target)
