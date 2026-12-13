@@ -99,9 +99,9 @@ EditorFrame::EditorFrame()
     const bool systemDark = IsSystemDarkMode();
     TextMateHighlighter::Preload(ResolveEditorTheme(themeId_, systemDark).textMateFile);
 
-    auto* statusBar = CreateStatusBar(4);
-    const int statusWidths[] = {-1, 0, FromDIP(112), FromDIP(170)};
-    SetStatusWidths(4, statusWidths);
+    auto* statusBar = CreateStatusBar(3);
+    cursorStatusWidth_ = FromDIP(120);
+    UpdateStatusBarWidths();
     documentStatusLabel_ = new wxStaticText(statusBar, wxID_ANY, wxEmptyString,
         wxDefaultPosition, wxDefaultSize, wxST_ELLIPSIZE_END);
     wxArrayString languageLabels;
@@ -254,9 +254,42 @@ void EditorFrame::UpdateLanguageChoice() {
     }
 }
 
+void EditorFrame::UpdateStatusBarWidths() {
+    auto* bar = GetStatusBar();
+    if (!bar) return;
+    const int langWidth = FromDIP(112);
+    const int cursorWidth = wxMax(cursorStatusWidth_, FromDIP(100));
+    if (languageServiceStatus_.empty()) {
+        if (bar->GetFieldsCount() != 3) bar->SetFieldsCount(3);
+        const int widths[] = {-1, langWidth, cursorWidth};
+        bar->SetStatusWidths(3, widths);
+    } else {
+        if (bar->GetFieldsCount() != 4) bar->SetFieldsCount(4);
+        const int widths[] = {-1, FromDIP(160), langWidth, cursorWidth};
+        bar->SetStatusWidths(4, widths);
+    }
+}
+
+void EditorFrame::SetLanguageServiceStatus(const wxString& status) {
+    auto* bar = GetStatusBar();
+    if (!bar) return;
+    const bool hadStatus = !languageServiceStatus_.empty();
+    const bool hasStatus = !status.empty();
+    languageServiceStatus_ = status;
+    if (hadStatus != hasStatus) {
+        UpdateStatusBarWidths();
+        UpdateLanguageChoicePosition();
+        UpdateDocumentStatusPosition();
+        UpdateCursorPosition();
+    }
+    if (hasStatus && bar->GetFieldsCount() == 4) bar->SetStatusText(status, 1);
+    bar->SendSizeEvent();
+}
+
 void EditorFrame::UpdateLanguageChoicePosition() {
     wxRect field;
-    if (GetStatusBar() && languageChoice_ && GetStatusBar()->GetFieldRect(2, field)) {
+    const int index = languageServiceStatus_.empty() ? 1 : 2;
+    if (GetStatusBar() && languageChoice_ && GetStatusBar()->GetFieldRect(index, field)) {
         field.Deflate(FromDIP(2), 0);
         const int height = std::min(languageChoice_->GetBestSize().GetHeight(), field.height);
         field.y += (field.height - height) / 2;
@@ -291,9 +324,19 @@ void EditorFrame::UpdateLineNumberWidth() {
 }
 
 void EditorFrame::UpdateCursorPosition() {
-    SetStatusText(wxString::Format(
+    auto* bar = GetStatusBar();
+    if (!bar) return;
+    const wxString text = wxString::Format(
         _("Line %d, Column %d"), editor_->GetCurrentLine() + 1,
-        editor_->GetColumn(editor_->GetCurrentPos()) + 1), 3);
+        editor_->GetColumn(editor_->GetCurrentPos()) + 1);
+    const int needed = bar->GetTextExtent(text).GetWidth() + FromDIP(28);
+    if (needed != cursorStatusWidth_) {
+        cursorStatusWidth_ = needed;
+        UpdateStatusBarWidths();
+        UpdateLanguageChoicePosition();
+        UpdateDocumentStatusPosition();
+    }
+    bar->SetStatusText(text, bar->GetFieldsCount() - 1);
 }
 
 void EditorFrame::UpdateTitle() {

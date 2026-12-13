@@ -17,6 +17,7 @@ public:
 
     // Opens a file chosen outside the frame (command line, tests).
     bool OpenPath(const wxString& path);
+    void SetLanguageServiceStatus(const wxString& status);
 
 private:
     friend class BuildRunManager;
@@ -35,6 +36,8 @@ private:
     int tabWidth_ = 4;
     bool autoClosePairs_ = true;
     bool pixelFontRendering_ = false;
+    wxString languageServiceStatus_;
+    int cursorStatusWidth_ = 0;
     wxString filePath_;
     bool loading_ = false;
     bool previousEditWasWhitespace_ = false;
@@ -86,6 +89,7 @@ private:
     void OnLanguageChoice(wxCommandEvent& event);
     void SetSyntaxLanguage(SyntaxLanguage language, bool manual);
     void UpdateLanguageChoice();
+    void UpdateStatusBarWidths();
     void UpdateLanguageChoicePosition();
     void UpdateDocumentStatusPosition();
     void OnFindDialogSearch(wxFindDialogEvent& event);

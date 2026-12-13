@@ -132,11 +132,7 @@ bool CompletionManager::SupportsService() const {
 }
 std::string CompletionManager::CurrentText() const { return Utf8(editor_->GetText()); }
 void CompletionManager::SetStatus(const wxString& status) {
-    auto* bar = frame_->GetStatusBar();
-    if (!bar) return;
-    const int widths[] = {-1, status.empty() ? 0 : frame_->FromDIP(160), frame_->FromDIP(112), frame_->FromDIP(170)};
-    bar->SetStatusWidths(4, widths); bar->SetStatusText(status, 1);
-    bar->SendSizeEvent();
+    frame_->SetLanguageServiceStatus(status);
 }
 void CompletionManager::UpdateStatus() {
     if (mode_ != 0 || !SupportsService()) { SetStatus(wxEmptyString); return; }
