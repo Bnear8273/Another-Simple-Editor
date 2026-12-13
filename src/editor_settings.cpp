@@ -127,13 +127,6 @@ void EditorFrame::ApplySystemAppearance() {
 #if !defined(__WXMSW__) || !wxCHECK_VERSION(3, 3, 0)
             child->SetBackgroundColour(background);
             child->SetForegroundColour(foreground);
-#else
-            if (wxDynamicCast(child, wxStaticText)) {
-                child->SetBackgroundColour(
-                    wxSystemSettings::GetAppearance().IsDark()
-                        ? bar->GetDefaultAttributes().colBg
-                        : wxNullColour);
-            }
 #endif
             child->Refresh();
         }
