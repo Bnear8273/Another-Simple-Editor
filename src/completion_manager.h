@@ -28,6 +28,10 @@ private:
     bool deleteWhenTerminated_ = false;
 };
 
+#ifdef FindExecutable
+#undef FindExecutable
+#endif
+
 class CompletionManager final : public wxEvtHandler {
 public:
     CompletionManager(EditorFrame* frame, wxStyledTextCtrl* editor, TextMateHighlighter* highlighter);

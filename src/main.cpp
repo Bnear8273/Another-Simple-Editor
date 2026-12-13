@@ -71,6 +71,9 @@ private:
 class EditorApp final : public wxApp {
 public:
     bool OnInit() override {
+#if defined(__WXMSW__) && wxCHECK_VERSION(3, 3, 0)
+        MSWEnableDarkMode(DarkMode_Auto);
+#endif
         const wxString executableDir =
             wxFileName(wxStandardPaths::Get().GetExecutablePath()).GetPath();
         // Diagnostics go to a file rather than to modal dialogs.
