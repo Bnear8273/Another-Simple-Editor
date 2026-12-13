@@ -64,12 +64,18 @@ CompletionManager::CompletionManager(EditorFrame* frame, wxStyledTextCtrl* edito
     Load();
     Bind(wxEVT_TIMER, &CompletionManager::OnTimer, this, timer_.GetId());
     frame_->Bind(wxEVT_ACTIVATE, &CompletionManager::OnFrameActivate, this);
+    frame_->Bind(wxEVT_SIZE, &CompletionManager::OnFrameSize, this);
+    frame_->Bind(wxEVT_MOVE, &CompletionManager::OnFrameMove, this);
+    editor_->Bind(wxEVT_STC_ZOOM, &CompletionManager::OnEditorZoom, this);
     editor_->Bind(wxEVT_KILL_FOCUS, &CompletionManager::OnEditorFocusLost, this);
     popup_ = std::make_unique<CompletionPopup>(editor_, [this](int index) { Accept(index); });
     timer_.Start(25);
 }
 CompletionManager::~CompletionManager() {
     frame_->Unbind(wxEVT_ACTIVATE, &CompletionManager::OnFrameActivate, this);
+    frame_->Unbind(wxEVT_SIZE, &CompletionManager::OnFrameSize, this);
+    frame_->Unbind(wxEVT_MOVE, &CompletionManager::OnFrameMove, this);
+    editor_->Unbind(wxEVT_STC_ZOOM, &CompletionManager::OnEditorZoom, this);
     editor_->Unbind(wxEVT_KILL_FOCUS, &CompletionManager::OnEditorFocusLost, this);
     timer_.Stop(); Stop();
 }
@@ -549,6 +555,24 @@ void CompletionManager::OnFrameActivate(wxActivateEvent& event) {
                 session_.CancelCompletion(); requestCaret_ = -1; ClosePopup();
             }
         });
+    }
+    event.Skip();
+}
+void CompletionManager::OnFrameSize(wxSizeEvent& event) {
+    if (popup_->Active() && prefixStart_ >= 0) {
+        CallAfter([this] { if (popup_->Active() && prefixStart_ >= 0) popup_->Reposition(prefixStart_); });
+    }
+    event.Skip();
+}
+void CompletionManager::OnFrameMove(wxMoveEvent& event) {
+    if (popup_->Active() && prefixStart_ >= 0) {
+        CallAfter([this] { if (popup_->Active() && prefixStart_ >= 0) popup_->Reposition(prefixStart_); });
+    }
+    event.Skip();
+}
+void CompletionManager::OnEditorZoom(wxStyledTextEvent& event) {
+    if (popup_->Active() && prefixStart_ >= 0) {
+        CallAfter([this] { if (popup_->Active() && prefixStart_ >= 0) popup_->Reposition(prefixStart_); });
     }
     event.Skip();
 }

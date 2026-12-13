@@ -41,7 +41,7 @@ struct CompletionPopup::Impl {
         const wxPoint caret = editor->PointFromPosition(prefixStart);
         const int height = editor->TextHeight(editor->LineFromPosition(prefixStart));
         window->Position(editor->ClientToScreen(caret), wxSize(0, height));
-        window->Show();
+        if (!window->IsShown()) window->Show();
 #if defined(__WXGTK__) && defined(GDK_WINDOWING_WAYLAND)
 #if GTK_CHECK_VERSION(3, 22, 0)
         if (GDK_IS_WAYLAND_DISPLAY(gdk_display_get_default())) {
@@ -52,7 +52,31 @@ struct CompletionPopup::Impl {
             GdkWindow* gdkWindow = gtk_widget_get_window(popup);
             gint x = 0, y = 0;
             if (!gdkWindow || !gtk_widget_translate_coordinates(editorWidget, parentWidget, caret.x, caret.y, &x, &y)) return false;
-            GdkRectangle anchor{x, y, 1, height};
+            GdkRectangle anchor{x, y, 1, height    bool LayoutFor(const std::vector<wxString>& items, int prefixStart) {
+        wxFont font = editor->StyleGetFont(wxSTC_STYLE_DEFAULT);
+        const int zoomedSize = wxMax(6, font.GetPointSize() + editor->GetZoom());
+        if (font.GetPointSize() != zoomedSize) font.SetPointSize(zoomedSize);
+        if (list->GetFont() != font) list->SetFont(font);
+        const int lineHeight = wxMax(editor->TextHeight(editor->LineFromPosition(prefixStart)),
+            list->GetCharHeight() + editor->FromDIP(4));
+        const int rows = wxMin(8, static_cast<int>(items.size()));
+        int maxTextWidth = 0;
+        const size_t sampleCount = wxMin<size_t>(25, items.size());
+        for (size_t i = 0; i < sampleCount; ++i)
+            maxTextWidth = wxMax(maxTextWidth, list->GetTextExtent(items[i]).GetWidth());
+        const int scrollWidth = wxMax(0, wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, list));
+        const int width = wxClip(maxTextWidth + scrollWidth + editor->FromDIP(24),
+            editor->FromDIP(320), editor->FromDIP(720));
+        const int height = wxMax(editor->FromDIP(40), lineHeight * rows + editor->FromDIP(12));
+        const wxSize next(width, height);
+        const bool changed = window->GetSize() != next;
+        if (changed || !window->IsShown()) {
+            window->SetSize(next);
+            window->Layout();
+        }
+        return changed;
+    }
+};
             gtk_widget_hide(popup);
             gdk_window_move_to_rect(gdkWindow, &anchor, GDK_GRAVITY_SOUTH_WEST, GDK_GRAVITY_NORTH_WEST,
                 static_cast<GdkAnchorHints>(GDK_ANCHOR_FLIP_Y | GDK_ANCHOR_SLIDE_X | GDK_ANCHOR_SLIDE_Y), 0, 0);
@@ -61,6 +85,30 @@ struct CompletionPopup::Impl {
 #endif
 #endif
         return true;
+    }
+    bool LayoutFor(const std::vector<wxString>& items, int prefixStart) {
+        wxFont font = editor->StyleGetFont(wxSTC_STYLE_DEFAULT);
+        const int zoomedSize = wxMax(6, font.GetPointSize() + editor->GetZoom());
+        if (font.GetPointSize() != zoomedSize) font.SetPointSize(zoomedSize);
+        if (list->GetFont() != font) list->SetFont(font);
+        const int lineHeight = wxMax(editor->TextHeight(editor->LineFromPosition(prefixStart)),
+            list->GetCharHeight() + editor->FromDIP(4));
+        const int rows = wxMin(8, static_cast<int>(items.size()));
+        int maxTextWidth = 0;
+        const size_t sampleCount = wxMin<size_t>(25, items.size());
+        for (size_t i = 0; i < sampleCount; ++i)
+            maxTextWidth = wxMax(maxTextWidth, list->GetTextExtent(items[i]).GetWidth());
+        const int scrollWidth = wxMax(0, wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, list));
+        const int width = wxClip(maxTextWidth + scrollWidth + editor->FromDIP(24),
+            editor->FromDIP(320), editor->FromDIP(720));
+        const int height = wxMax(editor->FromDIP(40), lineHeight * rows + editor->FromDIP(12));
+        const wxSize next(width, height);
+        const bool changed = window->GetSize() != next;
+        if (changed || !window->IsShown()) {
+            window->SetSize(next);
+            window->Layout();
+        }
+        return changed;
     }
 };
 
@@ -100,25 +148,15 @@ bool CompletionPopup::Update(const std::vector<wxString>& labels, int prefixStar
     if (index == wxNOT_FOUND) { index = 0; impl_->manuallySelected = false; }
     impl_->list->SetSelection(index);
     impl_->list->Thaw();
-    wxFont font = impl_->editor->StyleGetFont(wxSTC_STYLE_DEFAULT);
-    const int zoomedSize = wxMax(6, font.GetPointSize() + impl_->editor->GetZoom());
-    if (font.GetPointSize() != zoomedSize) font.SetPointSize(zoomedSize);
-    if (impl_->list->GetFont() != font) impl_->list->SetFont(font);
-    const int lineHeight = wxMax(impl_->editor->TextHeight(impl_->editor->LineFromPosition(prefixStart)),
-        impl_->list->GetCharHeight() + impl_->editor->FromDIP(4));
-    const int rows = wxMin(8, static_cast<int>(labels.size()));
-    int maxTextWidth = 0;
-    const size_t sampleCount = wxMin<size_t>(25, labels.size());
-    for (size_t i = 0; i < sampleCount; ++i)
-        maxTextWidth = wxMax(maxTextWidth, impl_->list->GetTextExtent(labels[i]).GetWidth());
-    const int scrollWidth = wxMax(0, wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, impl_->list));
-    const int width = wxClip(maxTextWidth + scrollWidth + impl_->editor->FromDIP(24),
-        impl_->editor->FromDIP(320), impl_->editor->FromDIP(720));
-    const int height = wxMax(impl_->editor->FromDIP(40), lineHeight * rows + impl_->editor->FromDIP(12));
-    impl_->window->SetSize(width, height);
-    impl_->window->Layout();
-    if (!Active()) {
+    const bool wasActive = Active();
+    const bool sizeChanged = impl_->LayoutFor(labels, prefixStart);
+    if (!wasActive || sizeChanged) {
         if (!impl_->Anchor(prefixStart)) { Hide(); return false; }
     }
     return true;
+}
+void CompletionPopup::Reposition(int prefixStart) {
+    if (!Active() || impl_->labels.empty()) return;
+    impl_->LayoutFor(impl_->labels, prefixStart);
+    impl_->Anchor(prefixStart);
 }

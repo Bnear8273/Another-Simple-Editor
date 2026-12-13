@@ -13,6 +13,7 @@ public:
     CompletionPopup(wxStyledTextCtrl* editor, std::function<void(int)> accept);
     ~CompletionPopup();
     bool Update(const std::vector<wxString>& labels, int prefixStart);
+    void Reposition(int prefixStart);
     void Hide();
     bool Active() const;
     bool OwnsFocus() const;

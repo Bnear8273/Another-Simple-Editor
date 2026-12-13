@@ -59,6 +59,9 @@ private:
     void ClosePopup();
     void OnTimer(wxTimerEvent&);
     void OnFrameActivate(wxActivateEvent&);
+    void OnFrameSize(wxSizeEvent&);
+    void OnFrameMove(wxMoveEvent&);
+    void OnEditorZoom(wxStyledTextEvent&);
     void OnEditorFocusLost(wxFocusEvent&);
     void Load();
     void Save();
