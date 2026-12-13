@@ -127,8 +127,6 @@ void EditorFrame::ApplySystemAppearance() {
 #if !defined(__WXMSW__) || !wxCHECK_VERSION(3, 3, 0)
             child->SetBackgroundColour(background);
             child->SetForegroundColour(foreground);
-            SetWindowTheme(static_cast<HWND>(child->GetHWND()),
-                           dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 #else
             if (wxDynamicCast(child, wxStaticText)) {
                 child->SetBackgroundColour(bar->GetBackgroundColour());

@@ -230,6 +230,9 @@ target("another-simple-editor")
     add_files("src/main.cpp")
     if is_plat("windows") then
         add_files("assets/app.rc")
+        -- Keep the MinGW runtime inside the executable, so it starts without
+        -- libstdc++-6.dll and friends next to it.
+        add_ldflags("-static", {force = true})
     end
     add_deps("editor-core", "gtk-flags")
     after_build(function (target)
