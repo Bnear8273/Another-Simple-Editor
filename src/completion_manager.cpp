@@ -527,7 +527,12 @@ void CompletionManager::Accept(int index) {
     if (!placeholders_.empty()) editor_->SetSelection(placeholders_[0].first, placeholders_[0].second);
     else editor_->SetSelection(static_cast<int>(mainStart + snippet.text.size()), static_cast<int>(mainStart + snippet.text.size()));
     editor_->EndUndoAction(); changing_ = false;
-    session_.Change(CurrentText()); items_.clear(); labels_.clear(); requestCaret_ = -1;
+    session_.Change(CurrentText()); items_.clear(); labels_.clear(); requestCaret_ = -1; dismissedStart_ = -1;
+    const int caret = editor_->GetCurrentPos();
+    if (mode_ == 0 && caret > 0 && editor_->GetSelectionStart() == editor_->GetSelectionEnd() &&
+        session_.IsCompletionTrigger(Utf8(editor_->GetTextRange(editor_->PositionBefore(caret), caret)))) {
+        QueueCompletion();
+    }
 }
 void CompletionManager::OnEditorFocusLost(wxFocusEvent& event) {
     CallAfter([this] {
