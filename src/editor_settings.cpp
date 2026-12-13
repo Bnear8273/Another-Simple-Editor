@@ -58,9 +58,16 @@ void EditorFrame::ApplySystemAppearance() {
     const EditorTheme& activeTheme = ResolveEditorTheme(themeId_, IsSystemDarkMode());
     const bool dark = activeTheme.dark;
     const wxColour systemBackground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOW);
+#if wxCHECK_VERSION(3, 3, 0)
+    // wxWidgets 3.3 paints its own dark chrome; reuse its surface colour so the
+    // status bar does not stand out as a darker box.
+    const wxColour background = wxSystemSettings::GetColour(wxSYS_COLOUR_BTNFACE);
+    const wxColour foreground = wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
+#else
     const wxColour background = dark ? wxColour(30, 30, 30) : systemBackground;
     const wxColour foreground = dark ? wxColour(212, 212, 212)
                                      : wxSystemSettings::GetColour(wxSYS_COLOUR_WINDOWTEXT);
+#endif
     constexpr double gutterTint = 0.16;
     const wxColour gutter(
         static_cast<unsigned char>(background.Red() * (1.0 - gutterTint) +
@@ -125,19 +132,15 @@ void EditorFrame::ApplySystemAppearance() {
         }
     }
     if (wxStatusBar* bar = GetStatusBar()) {
-#if !defined(__WXMSW__) || !wxCHECK_VERSION(3, 3, 0)
         bar->SetBackgroundColour(background);
         bar->SetForegroundColour(foreground);
-#endif
 #if defined(__WXMSW__) && !wxCHECK_VERSION(3, 3, 0)
         SetWindowTheme(static_cast<HWND>(bar->GetHWND()),
                        dark ? L"" : L"Explorer", dark ? L"" : nullptr);
 #endif
         for (wxWindow* child : bar->GetChildren()) {
-#if !defined(__WXMSW__) || !wxCHECK_VERSION(3, 3, 0)
             child->SetBackgroundColour(background);
             child->SetForegroundColour(foreground);
-#endif
             child->Refresh();
         }
         bar->Refresh();
