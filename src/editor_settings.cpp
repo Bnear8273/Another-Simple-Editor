@@ -129,7 +129,10 @@ void EditorFrame::ApplySystemAppearance() {
             child->SetForegroundColour(foreground);
 #else
             if (wxDynamicCast(child, wxStaticText)) {
-                child->SetBackgroundColour(bar->GetBackgroundColour());
+                child->SetBackgroundColour(
+                    wxSystemSettings::GetAppearance().IsDark()
+                        ? bar->GetDefaultAttributes().colBg
+                        : wxNullColour);
             }
 #endif
             child->Refresh();

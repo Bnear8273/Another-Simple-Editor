@@ -96,7 +96,6 @@ EditorFrame::EditorFrame()
     editor_->SetUseTabs(false);
     editorFont_ = wxSystemSettings::GetFont(wxSYS_DEFAULT_GUI_FONT);
     LoadEditorSettings();
-    ApplySystemAppearance();
     const bool systemDark = IsSystemDarkMode();
     TextMateHighlighter::Preload(ResolveEditorTheme(themeId_, systemDark).textMateFile);
 
@@ -111,6 +110,7 @@ EditorFrame::EditorFrame()
                                    wxDefaultSize, languageLabels);
     UpdateLanguageChoice();
     statusBar->SetMinHeight(languageChoice_->GetBestSize().GetHeight());
+    ApplySystemAppearance();
     statusBar->Bind(wxEVT_SIZE, [this](wxSizeEvent& event) {
         event.Skip();
         CallAfter(&EditorFrame::UpdateLanguageChoicePosition);
