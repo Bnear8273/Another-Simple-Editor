@@ -233,7 +233,7 @@ void CompletionManager::LaunchClangd() {
         args.Add(wxS("--enable-config=0")); args.Add(wxS("--compile-commands-dir=") + temporaryDirectory_);
         args.Add(wxS("--header-insertion-decorators=0"));
         args.Add(wxS("--completion-style=detailed")); args.Add(wxS("--function-arg-placeholders=1"));
-        args.Add(wxS("--limit-results=500"));
+        args.Add(wxS("--limit-results=0"));
         if (!addIncludes_) args.Add(wxS("--header-insertion=never"));
         if (!activeCompiler_.empty()) args.Add(wxS("--query-driver=") + activeCompiler_);
         const auto uri = Utf8(wxFileSystem::FileNameToURL(wxFileName(activeFilename_)));

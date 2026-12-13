@@ -33,6 +33,13 @@ int main() {
     items[1].kind = 15; items[1].filterText = "include";
     ranked = RankCompletions(items, "#include", 8, "#include", 8, 1);
     Check(ranked.size() == 2 && items[ranked[0]].label == "include <header>", "angle-bracket include outranks quoted include");
+    items = {Item("__clang_cuda_cmath.h>", "000"), Item("_mingw.h>", "001"), Item("literals", "002"), Item("abort", "999"), Item("iostream>", "998")};
+    items[2].kind = 9;
+    ranked = RankCompletions(items, "std::", 5, "std::", 5, 5);
+    Check(ranked.size() == 5 && items[ranked[0]].label == "abort" && items[ranked[1]].label == "iostream>" &&
+          items[ranked[2]].label == "literals" && items[ranked[3]].label == "_mingw.h>" &&
+          items[ranked[4]].label == "__clang_cuda_cmath.h>",
+          "demote compiler-internal underscore items and namespaces on empty prefix");
     items = {Item("cout"), Item("std::cout"), Item("unrelated")};
     items[0].textEdit = lsp::TextEdit{{{0,5},{0,8}}, "cout"};
     items[1].textEdit = lsp::TextEdit{{{0,0},{0,8}}, "std::cout"};

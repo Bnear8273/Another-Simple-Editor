@@ -118,8 +118,16 @@ std::vector<std::size_t> RankCompletions(const std::vector<lsp::CompletionItem>&
         const wxString candidate = wxString::FromUTF8(filter.data(), filter.size());
         auto score = CompletionMatchScore(prefix, candidate, options);
         if (!score) continue;
+        if (!prefix.StartsWith(wxS("_"))) {
+            wxString trimmed = candidate;
+            trimmed.Trim(false);
+            if (!trimmed.empty() && (trimmed[0] == '<' || trimmed[0] == '"' || trimmed[0] == '/')) trimmed.Remove(0, 1);
+            if (trimmed.StartsWith(wxS("__"))) *score -= 200;
+            else if (trimmed.StartsWith(wxS("_"))) *score -= 100;
+        }
+        if (prefix.empty() && item.kind == 9) *score -= 10;
         if (item.kind == 15 && item.label == "include <header>") *score += 1;
-        const auto& sort = item.sortText.empty() ? item.label : item.sortText;
+        const auto& sort = (prefix.empty() || item.sortText.empty()) ? filter : item.sortText;
         matches.push_back({i, *score, wxString::FromUTF8(sort.data(), sort.size()).Lower(),
                            wxString::FromUTF8(item.label.data(), item.label.size())});
     }
