@@ -115,8 +115,10 @@ void EditorFrame::ApplySystemAppearance() {
         }
     }
     if (wxStatusBar* bar = GetStatusBar()) {
+#if !defined(__WXMSW__) || !wxCHECK_VERSION(3, 3, 0)
         bar->SetBackgroundColour(background);
         bar->SetForegroundColour(foreground);
+#endif
 #if defined(__WXMSW__) && !wxCHECK_VERSION(3, 3, 0)
         SetWindowTheme(static_cast<HWND>(bar->GetHWND()),
                        dark ? L"" : L"Explorer", dark ? L"" : nullptr);
