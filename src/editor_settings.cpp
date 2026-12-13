@@ -43,7 +43,11 @@ void ApplyDarkTitleBar(wxWindow* window, bool dark) {
     }();
     if (!setAttribute || !window) return;
     const BOOL value = dark ? TRUE : FALSE;
-    setAttribute(static_cast<HWND>(window->GetHWND()), 20, &value, sizeof(value));
+    HWND hwnd = static_cast<HWND>(window->GetHWND());
+    setAttribute(hwnd, 20, &value, sizeof(value));
+    // DWMWA_BORDER_COLOR: keep the Windows 11 resize border dark as well.
+    const COLORREF border = dark ? RGB(32, 32, 32) : 0xFFFFFFFF;
+    setAttribute(hwnd, 34, &border, sizeof(border));
 }
 #else
 void ApplyDarkTitleBar(wxWindow*, bool) {}
@@ -103,7 +107,13 @@ void EditorFrame::ApplySystemAppearance() {
 #endif
     editor_->Refresh();
 #ifdef __WXMSW__
-    SetWindowTheme(static_cast<HWND>(editor_->GetHWND()),
+    HWND editorHwnd = static_cast<HWND>(editor_->GetHWND());
+    SetWindowTheme(editorHwnd, dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+    // Scintilla paints its own scrollbars; theme that child window too.
+    if (HWND scintilla = ::FindWindowExW(editorHwnd, nullptr, L"Scintilla", nullptr)) {
+        SetWindowTheme(scintilla, dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+    }
+    SetWindowTheme(static_cast<HWND>(GetHWND()),
                    dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 #endif
     SetBackgroundColour(background);
