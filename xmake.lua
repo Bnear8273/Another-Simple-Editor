@@ -228,6 +228,9 @@ target("editor-core")
 target("another-simple-editor")
     set_kind("binary")
     add_files("src/main.cpp")
+    if is_plat("windows") then
+        add_files("assets/app.rc")
+    end
     add_deps("editor-core", "gtk-flags")
     after_build(function (target)
         local projectdir = os.projectdir()

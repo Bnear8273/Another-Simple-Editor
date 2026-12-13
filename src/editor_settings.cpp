@@ -117,14 +117,14 @@ void EditorFrame::ApplySystemAppearance() {
     if (wxStatusBar* bar = GetStatusBar()) {
         bar->SetBackgroundColour(background);
         bar->SetForegroundColour(foreground);
-#ifdef __WXMSW__
+#if defined(__WXMSW__) && !wxCHECK_VERSION(3, 3, 0)
         SetWindowTheme(static_cast<HWND>(bar->GetHWND()),
                        dark ? L"" : L"Explorer", dark ? L"" : nullptr);
 #endif
         for (wxWindow* child : bar->GetChildren()) {
             child->SetBackgroundColour(background);
             child->SetForegroundColour(foreground);
-#ifdef __WXMSW__
+#if defined(__WXMSW__) && !wxCHECK_VERSION(3, 3, 0)
             SetWindowTheme(static_cast<HWND>(child->GetHWND()),
                            dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
 #endif
