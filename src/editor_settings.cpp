@@ -102,6 +102,10 @@ void EditorFrame::ApplySystemAppearance() {
     ApplyPixelFontRendering();
 #endif
     editor_->Refresh();
+#ifdef __WXMSW__
+    SetWindowTheme(static_cast<HWND>(editor_->GetHWND()),
+                   dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+#endif
     SetBackgroundColour(background);
     if (wxWindow* parent = editor_->GetParent()) parent->SetBackgroundColour(background);
     for (wxWindow* child : GetChildren()) {
@@ -114,10 +118,18 @@ void EditorFrame::ApplySystemAppearance() {
         bar->SetBackgroundColour(background);
         bar->SetForegroundColour(foreground);
 #ifdef __WXMSW__
-        if (dark) {
-            SetWindowTheme(static_cast<HWND>(bar->GetHWND()), L"DarkMode_Explorer", nullptr);
-        }
+        SetWindowTheme(static_cast<HWND>(bar->GetHWND()),
+                       dark ? L"" : L"Explorer", dark ? L"" : nullptr);
 #endif
+        for (wxWindow* child : bar->GetChildren()) {
+            child->SetBackgroundColour(background);
+            child->SetForegroundColour(foreground);
+#ifdef __WXMSW__
+            SetWindowTheme(static_cast<HWND>(child->GetHWND()),
+                           dark ? L"DarkMode_Explorer" : L"Explorer", nullptr);
+#endif
+            child->Refresh();
+        }
         bar->Refresh();
     }
     ApplyDarkTitleBar(this, dark);
