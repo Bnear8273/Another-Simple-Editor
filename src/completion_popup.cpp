@@ -100,7 +100,12 @@ bool CompletionPopup::Update(const std::vector<wxString>& labels, int prefixStar
     if (index == wxNOT_FOUND) { index = 0; impl_->manuallySelected = false; }
     impl_->list->SetSelection(index);
     impl_->list->Thaw();
-    const int lineHeight = impl_->editor->TextHeight(impl_->editor->LineFromPosition(prefixStart));
+    wxFont font = impl_->editor->StyleGetFont(wxSTC_STYLE_DEFAULT);
+    const int zoomedSize = wxMax(6, font.GetPointSize() + impl_->editor->GetZoom());
+    if (font.GetPointSize() != zoomedSize) font.SetPointSize(zoomedSize);
+    if (impl_->list->GetFont() != font) impl_->list->SetFont(font);
+    const int lineHeight = wxMax(impl_->editor->TextHeight(impl_->editor->LineFromPosition(prefixStart)),
+        impl_->list->GetCharHeight() + impl_->editor->FromDIP(4));
     const int rows = wxMin(8, static_cast<int>(labels.size()));
     int maxTextWidth = 0;
     const size_t sampleCount = wxMin<size_t>(25, labels.size());
@@ -108,8 +113,8 @@ bool CompletionPopup::Update(const std::vector<wxString>& labels, int prefixStar
         maxTextWidth = wxMax(maxTextWidth, impl_->list->GetTextExtent(labels[i]).GetWidth());
     const int scrollWidth = wxMax(0, wxSystemSettings::GetMetric(wxSYS_VSCROLL_X, impl_->list));
     const int width = wxClip(maxTextWidth + scrollWidth + impl_->editor->FromDIP(24),
-        impl_->editor->FromDIP(360), impl_->editor->FromDIP(720));
-    const int height = wxMax(impl_->editor->FromDIP(50), lineHeight * rows + impl_->editor->FromDIP(12));
+        impl_->editor->FromDIP(320), impl_->editor->FromDIP(720));
+    const int height = wxMax(impl_->editor->FromDIP(40), lineHeight * rows + impl_->editor->FromDIP(12));
     impl_->window->SetSize(width, height);
     impl_->window->Layout();
     if (!Active()) {
