@@ -2,10 +2,10 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "Build (clang++)",
+      "label": "Build (xmake)",
       "type": "process",
-      "command": "make",
-      "args": ["build"],
+      "command": "xmake",
+      "args": [],
       "group": {
         "kind": "build",
         "isDefault": true
@@ -13,10 +13,10 @@
       "problemMatcher": "$gcc"
     },
     {
-      "label": "Run",
+      "label": "Run (xmake)",
       "type": "process",
-      "command": "make",
-      "args": ["run"],
+      "command": "xmake",
+      "args": ["run", "another-simple-editor"],
       "problemMatcher": "$gcc",
       "presentation": {
         "reveal": "always",

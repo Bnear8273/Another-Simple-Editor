@@ -2,13 +2,23 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Debug Another Simple Editor (LLDB)",
+      "name": "Debug Another Simple Editor (Windows)",
       "type": "lldb",
       "request": "launch",
-      "program": "${workspaceFolder}/build-clang/another-simple-editor",
+      "program": "${workspaceFolder}/build/windows/x64/release/another-simple-editor.exe",
       "args": [],
       "cwd": "${workspaceFolder}",
-      "preLaunchTask": "Build (clang++)",
+      "preLaunchTask": "Build (xmake)",
+      "stopOnEntry": false
+    },
+    {
+      "name": "Debug Another Simple Editor (Linux)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/build/linux/x64/release/another-simple-editor",
+      "args": [],
+      "cwd": "${workspaceFolder}",
+      "preLaunchTask": "Build (xmake)",
       "stopOnEntry": false
     }
   ]

@@ -1,6 +1,6 @@
 # clangd 自动补全设计
 
-状态：已接入编辑器；补全与降级交互已在 Linux GTK/X11（Xvfb）下验证，尚在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion`、`editor-completion-rapid-selection` 和 `editor-completion-member` 覆盖 X11 下的窗口持续显示、快速选择和成员补全；`editor-completion-wayland-position` 覆盖 Wayland 下的原生弹窗位置，应在实际 Wayland 桌面运行。未验证 Windows 和 macOS。
+状态：已接入编辑器；补全与降级交互已在 Linux GTK/X11（Xvfb）下验证，尚在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion`、`editor-completion-rapid-selection` 和 `editor-completion-member` 覆盖 X11 下的窗口持续显示、快速选择和成员补全；`editor-completion-wayland-position` 覆盖 Wayland 下的原生弹窗位置，应在实际 Wayland 桌面运行。未验证 Windows 和 macOS（Windows 上 clangd 可启动并显示就绪状态，但没有正式测试记录）。
 
 ## 范围
 
@@ -53,8 +53,8 @@ clangd 退出时可自动重试一次，持续失败则停止重试并显示不�
 
 ## 回归验证
 
-`make build` 后运行 `ctest --test-dir build-clang -R '^lsp-session$' --output-on-failure`。测试通过本地 stdio 假服务复现初次空补全与分析完成通知的两种先后顺序，检查取消、文档版本变化、单次重试及连续会话重启；测试需要 Python 3，不连接网络。
+运行 `xmake check` 构建并执行全部测试；也可以只构建 `lsp-session-test` 并手动运行（参数为 `python3 tests/lsp_completion_server.py`）。测试通过本地 stdio 假服务复现初次空补全与分析完成通知的两种先后顺序，检查取消、文档版本变化、单次重试及连续会话重启；测试需要 Python 3，不连接网络。
 
-实际 GUI 在 Linux GTK/X11（Xvfb）下验证了首次 `std::cout` 候选、删除后的列表刷新、立即切换 C/C++、Esc、Ctrl+Space、普通列表取消、启动期间输入后的关键词降级以及关闭补全。检查包含 GTK 原生弹窗的映射状态，并截取窗口画面。在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion`、`editor-completion-rapid-selection` 和 `editor-completion-member` 覆盖 X11 下的窗口持续显示、快速选择和成员补全；`editor-completion-wayland-position` 覆盖 Wayland 下的原生弹窗位置，应在实际 Wayland 桌面运行。未验证 Windows 和 macOS。
+实际 GUI 在 Linux GTK/X11（Xvfb）下验证了首次 `std::cout` 候选、删除后的列表刷新、立即切换 C/C++、Esc、Ctrl+Space、普通列表取消、启动期间输入后的关键词降级以及关闭补全。检查包含 GTK 原生弹窗的映射状态，并截取窗口画面。在用户的 Linux GTK/Wayland、niri 双显示器环境中验证了候选框位置，并在嵌套 Wayland 环境用键盘验证了大括号后换行、输入 `ret` 显示候选框及回车选择。`editor-completion`、`editor-completion-rapid-selection` 和 `editor-completion-member` 覆盖 X11 下的窗口持续显示、快速选择和成员补全；`editor-completion-wayland-position` 覆盖 Wayland 下的原生弹窗位置，应在实际 Wayland 桌面运行。未验证 Windows 和 macOS（Windows 上 clangd 可启动并显示就绪状态，但没有正式测试记录）。
 
 异步进程处理器在收到自身退出通知后释放，避免语言服务或编译器探测快速重启时，旧进程通知作用于复用同一地址的新对象。

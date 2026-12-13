@@ -18,13 +18,13 @@ Another Simple Editor 是使用 wxWidgets 开发的轻量文本编辑器，面�
 
 ## 范围与约定
 
-当前主要使用单文件流程，不提供多文件工程管理。用户界面支持本地化并尽量遵循系统外观。语言功能允许在外部工具不可用时降级。字体有序回退目前只在 Linux GTK 下测试过。
+当前主要使用单文件流程，不提供多文件工程管理。用户界面支持本地化并尽量遵循系统外观。语言功能允许在外部工具不可用时降级。字体有序回退仅 GTK 实现。
 
 clangd 的具体方案见 [docs/clangd-completion-design.md](docs/clangd-completion-design.md)；该文档记录功能设计。
 
 ## 编译与运行
 
-以下方案已接入。编译运行流程已在 Linux GTK/X11 的 Xvfb 中验证；Linux Wayland、Windows 和 macOS 尚未验证。
+以下方案已接入。编译运行流程已在 Linux GTK/X11 的 Xvfb 中验证；Linux Wayland 和 macOS 尚未验证。Windows 上已验证构建、启动、语法高亮与系统深色外观，编译运行功能本身尚未验证。
 
 ### 范围与操作
 

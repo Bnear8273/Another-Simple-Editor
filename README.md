@@ -7,6 +7,11 @@ A lightweight wxWidgets text editor with open, save, and save-as support.
 Requires xmake, wxWidgets 3.2 or newer (including the STC component), and
 Oniguruma. On Linux, the GTK development packages are needed as well.
 
+On Windows, use wxWidgets **3.3 or newer** with MSVC: following the system dark
+appearance needs the dark mode support added in wxWidgets 3.3. The build links
+the MSVC runtime statically, so the executable does not require the VC++
+redistributable.
+
 ```sh
 xmake f -y            # configure; add -m debug for a debug build
 xmake                 # build the editor
@@ -18,7 +23,7 @@ variable and must be a static build with the STC component; Oniguruma is built
 from `vendor/oniguruma`.
 
 ```sh
-xmake f -y --toolchain=mingw -a x64 --wx_sdk=C:/wxWidgets-3.2.8
+xmake f -y --toolchain=msvc -a x64 --wx_sdk=C:/wxWidgets-3.3.4
 xmake
 ```
 
@@ -63,7 +68,7 @@ See [locale/README.md](locale/README.md) for updating and adding translations.
 
 ## Platform notes
 
-- Drag-to-reorder font fallback has only been tested on Linux with GTK. Windows and macOS behavior has not been tested.
+- Ordered font fallback is implemented only for GTK; the Windows and macOS builds use the single configured face.
 
 ## Known issues
 
