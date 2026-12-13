@@ -2,6 +2,7 @@
 
 #include <wx/arrstr.h>
 #include <wx/string.h>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -16,6 +17,7 @@ public:
     Transport(const Transport&) = delete;
     Transport& operator=(const Transport&) = delete;
 
+    void SetWakeup(std::function<void()> wakeup);
     bool Start(const wxArrayString& arguments, const wxString& workingDirectory);
     bool Send(std::string json);
     std::vector<std::string> Drain();

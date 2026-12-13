@@ -51,35 +51,45 @@ struct Transport::Impl {
     std::size_t outgoingBytes = 0;
     std::size_t incomingBytes = 0;
     MessageFramer framer;
+    std::function<void()> wakeup;
 
     void ReadLoop() {
+        char buffer[65536];
         while (running) {
             bool available = false;
+            bool shouldWake = false;
             std::string bytes;
-            while (running && process->IsInputAvailable() && bytes.size() < 16384) {
-                char c;
-                process->GetInputStream()->Read(&c, 1);
-                if (process->GetInputStream()->LastRead() != 1) break;
-                bytes.push_back(c); available = true;
+            while (running && process->IsInputAvailable() && bytes.size() < 1048576) {
+                auto* stream = process->GetInputStream();
+                stream->Read(buffer, sizeof(buffer));
+                const std::size_t count = stream->LastRead();
+                if (count == 0) break;
+                bytes.append(buffer, count);
+                available = true;
             }
             if (!bytes.empty()) {
                 std::vector<std::string> messages;
                 if (!framer.Append(bytes, messages)) { running = false; wake.notify_all(); break; }
-                std::lock_guard<std::mutex> lock(mutex);
-                for (auto& message : messages) {
-                    if (message.size() > MaxQueuedBytes - incomingBytes) {
-                        running = false; wake.notify_all(); break;
+                if (!messages.empty()) {
+                    std::lock_guard<std::mutex> lock(mutex);
+                    for (auto& message : messages) {
+                        if (message.size() > MaxQueuedBytes - incomingBytes) {
+                            running = false; wake.notify_all(); break;
+                        }
+                        incomingBytes += message.size();
+                        incoming.push_back(std::move(message));
                     }
-                    incomingBytes += message.size();
-                    incoming.push_back(std::move(message));
+                    shouldWake = true;
                 }
             }
             std::string log;
-            while (running && process->IsErrorAvailable() && log.size() < 16384) {
-                char c;
-                process->GetErrorStream()->Read(&c, 1);
-                if (process->GetErrorStream()->LastRead() != 1) break;
-                log.push_back(c); available = true;
+            while (running && process->IsErrorAvailable() && log.size() < 1048576) {
+                auto* stream = process->GetErrorStream();
+                stream->Read(buffer, sizeof(buffer));
+                const std::size_t count = stream->LastRead();
+                if (count == 0) break;
+                log.append(buffer, count);
+                available = true;
             }
             if (!log.empty()) {
                 std::lock_guard<std::mutex> lock(mutex);
@@ -89,8 +99,13 @@ struct Transport::Impl {
                     errors += log;
                 }
             }
-            if (process->exited) { running = false; wake.notify_all(); break; }
-            if (!available) std::this_thread::sleep_for(std::chrono::milliseconds(5));
+            if (shouldWake && wakeup) wakeup();
+            if (process->exited) {
+                running = false; wake.notify_all();
+                if (wakeup) wakeup();
+                break;
+            }
+            if (!available) std::this_thread::sleep_for(std::chrono::milliseconds(1));
         }
     }
 
@@ -122,6 +137,7 @@ struct Transport::Impl {
 
 Transport::Transport() : impl_(std::make_unique<Impl>()) {}
 Transport::~Transport() { Stop(); }
+void Transport::SetWakeup(std::function<void()> wakeup) { impl_->wakeup = std::move(wakeup); }
 
 bool Transport::Start(const wxArrayString& arguments, const wxString& workingDirectory) {
     Stop();

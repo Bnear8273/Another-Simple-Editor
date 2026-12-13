@@ -69,6 +69,7 @@ CompletionManager::CompletionManager(EditorFrame* frame, wxStyledTextCtrl* edito
     editor_->Bind(wxEVT_STC_ZOOM, &CompletionManager::OnEditorZoom, this);
     editor_->Bind(wxEVT_KILL_FOCUS, &CompletionManager::OnEditorFocusLost, this);
     popup_ = std::make_unique<CompletionPopup>(editor_, [this](int index) { Accept(index); });
+    session_.SetWakeup([this] { CallAfter([this] { PollSession(); }); });
     timer_.Start(25);
 }
 CompletionManager::~CompletionManager() {
@@ -429,7 +430,7 @@ void CompletionManager::RefreshVisible(int caret, int prefixStart) {
             if (!detail.empty()) label += wxS("  ") + detail;
         }
         if (label.length() > 100) label = label.Left(97) + wxS("...");
-        if (label.empty() || labels_.size() >= 500) continue;
+        if (label.empty() || labels_.size() >= 250) continue;
         labels_.push_back(label); items_.push_back(item);
     }
     popup_->Update(labels_, prefixStart);
@@ -576,6 +577,18 @@ void CompletionManager::OnEditorZoom(wxStyledTextEvent& event) {
     }
     event.Skip();
 }
+void CompletionManager::PollSession() {
+    if (probe_) return;
+    const auto old = session_.GetState(); session_.Poll();
+    const auto current = session_.GetState();
+    if (old != current) {
+        UpdateStatus();
+        if (current == lsp::Session::State::Ready && requestedDuringStartup_) { requestedDuringStartup_ = false; Request(false); }
+        if (current == lsp::Session::State::Failed && mode_ == 0 && SupportsService() && retryCount_++ == 0) {
+            Stop(); Start();
+        }
+    }
+}
 void CompletionManager::OnTimer(wxTimerEvent&) {
     if (probe_) {
         // Consume compiler output so even an unusually verbose driver cannot block.
@@ -589,15 +602,7 @@ void CompletionManager::OnTimer(wxTimerEvent&) {
         }
         return;
     }
-    const auto old = session_.GetState(); session_.Poll();
-    const auto current = session_.GetState();
-    if (old != current) {
-        UpdateStatus();
-        if (current == lsp::Session::State::Ready && requestedDuringStartup_) { requestedDuringStartup_ = false; Request(false); }
-        if (current == lsp::Session::State::Failed && mode_ == 0 && SupportsService() && retryCount_++ == 0) {
-            Stop(); Start();
-        }
-    }
+    PollSession();
 }
 void CompletionManager::Settings() {
     wxDialog dialog(frame_, wxID_ANY, _("Language and Build Settings"), wxDefaultPosition,

@@ -57,6 +57,7 @@ private:
     void RefreshVisible(int caret, int prefixStart);
     void Accept(int index);
     void ClosePopup();
+    void PollSession();
     void OnTimer(wxTimerEvent&);
     void OnFrameActivate(wxActivateEvent&);
     void OnFrameSize(wxSizeEvent&);

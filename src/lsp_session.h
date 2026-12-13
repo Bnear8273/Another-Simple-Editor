@@ -12,6 +12,7 @@ public:
     enum class State { Stopped, Starting, Ready, Failed };
     using CompletionCallback = std::function<void(std::vector<CompletionItem>, bool)>;
 
+    void SetWakeup(std::function<void()> wakeup) { transport_.SetWakeup(std::move(wakeup)); }
     bool Start(const wxArrayString& command, const wxString& workingDirectory,
                std::string uri, std::string language, std::string text,
                std::string configuration = {});
