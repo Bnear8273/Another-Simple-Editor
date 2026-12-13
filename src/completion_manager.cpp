@@ -422,7 +422,8 @@ void CompletionManager::RefreshVisible(int caret, int prefixStart) {
         wxString label = Wx(item.label);
         label.Replace(wxS("\r"), wxS(" ")); label.Replace(wxS("\n"), wxS(" ")); label.Replace(wxS("\t"), wxS(" "));
         label.Trim(true).Trim(false);
-        if (!item.filterText.empty() && label.Contains(wxS("<")) && !label.StartsWith(wxS("<"))) {
+        const int angle = label.Find('<');
+        if (!item.filterText.empty() && angle > 0 && label[static_cast<size_t>(angle - 1)] != ' ') {
             label = Wx(item.filterText);
             label.Trim(true).Trim(false);
         }
