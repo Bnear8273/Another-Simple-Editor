@@ -28,6 +28,11 @@ int main() {
     Check(ranked.size() == 5 && items[ranked[0]].label == "string" && items[ranked[1]].label == "stringbuf" &&
           items[ranked[2]].label == "string_view" && items[ranked[4]].label == "to_string",
           "shorter exact-prefix candidates outrank longer prefix and non-prefix matches");
+    items = {Item("include \"header\"", "include \"header\""), Item("include <header>", "include <header>")};
+    items[0].kind = 15; items[0].filterText = "include";
+    items[1].kind = 15; items[1].filterText = "include";
+    ranked = RankCompletions(items, "#include", 8, "#include", 8, 1);
+    Check(ranked.size() == 2 && items[ranked[0]].label == "include <header>", "angle-bracket include outranks quoted include");
     items = {Item("cout"), Item("std::cout"), Item("unrelated")};
     items[0].textEdit = lsp::TextEdit{{{0,5},{0,8}}, "cout"};
     items[1].textEdit = lsp::TextEdit{{{0,0},{0,8}}, "std::cout"};

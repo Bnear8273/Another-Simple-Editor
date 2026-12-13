@@ -118,6 +118,7 @@ std::vector<std::size_t> RankCompletions(const std::vector<lsp::CompletionItem>&
         const wxString candidate = wxString::FromUTF8(filter.data(), filter.size());
         auto score = CompletionMatchScore(prefix, candidate, options);
         if (!score) continue;
+        if (item.kind == 15 && item.label == "include <header>") *score += 1;
         const auto& sort = item.sortText.empty() ? item.label : item.sortText;
         matches.push_back({i, *score, wxString::FromUTF8(sort.data(), sort.size()).Lower(),
                            wxString::FromUTF8(item.label.data(), item.label.size())});
